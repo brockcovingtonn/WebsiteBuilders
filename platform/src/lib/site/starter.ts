@@ -63,24 +63,24 @@ const prose = (b: Block) => b.body.filter((l) => l.length > 60 && !NOISE.test(l)
 export function buildStarter(input: StarterInput): SiteDoc {
   const { business: b, pages, photos } = input;
   const contact = contactFrom(input);
-  const look = lookFor(b.category);
+  const type = b.category ?? b.name;
+  const look = lookFor(type);
   const brandColor = pages[0]?.colors[0];
   const all = pages.flatMap(blocks);
   const toConfirm: string[] = [];
   const pictures = [...photos];
   const place = b.city ? ` in ${b.city}` : "";
-  const kind = b.category ?? "Local business";
 
   const contactHref = contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : "#contact";
   const intro = pages[0]?.description || all.flatMap(prose)[0] || "";
 
   const hero: Section = {
     ...emptySection("hero", "top"),
-    kicker: `${kind}${place}`,
+    kicker: b.category ? `${b.category}${place}` : (b.city ?? ""),
     heading: b.name,
     body: intro.slice(0, 260),
     image: pictures.shift()?.src ?? "",
-    buttonLabel: callToAction(b.category),
+    buttonLabel: callToAction(type),
     buttonHref: "#contact",
   };
 
@@ -127,7 +127,7 @@ export function buildStarter(input: StarterInput): SiteDoc {
   return {
     businessName: b.name,
     logo: input.logo,
-    metaTitle: `${b.name} | ${kind}${place}`.slice(0, 200),
+    metaTitle: [b.name, b.category && `${b.category}${place}`].filter(Boolean).join(" | ").slice(0, 200),
     metaDescription: intro.slice(0, 160),
     theme: { ...look, primary: brandColor ?? look.primary },
     contact,

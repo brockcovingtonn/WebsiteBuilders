@@ -1,5 +1,5 @@
 import "server-only";
-import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects, type AsyncBuffer, type FileMetaData } from "hyparquet";
+import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { matchesGroups, humanCategory } from "./categories";
 import { mapLimit } from "@/lib/util";
@@ -34,7 +34,8 @@ export type FoundBusiness = {
 
 type Box = { west: number; east: number; south: number; north: number };
 type RowGroup = { start: number; end: number; box: Box };
-type Part = { file: AsyncBuffer; meta: FileMetaData; groups: RowGroup[] };
+/** Only the row group outlines are kept: the full file metadata takes about 50 MB each. */
+type Part = { url: string; size: number; groups: RowGroup[] };
 
 type Row = {
   id: string;
@@ -75,9 +76,9 @@ async function listLatest(): Promise<{ key: string; size: number }[]> {
 
 async function loadParts(): Promise<Part[]> {
   const files = await listLatest();
-  return mapLimit(files, 8, async ({ key, size }) => {
-    const file = await asyncBufferFromUrl({ url: BUCKET + key, byteLength: size });
-    const meta = await parquetMetadataAsync(file);
+  return mapLimit(files, 2, async ({ key, size }) => {
+    const url = BUCKET + key;
+    const meta = await parquetMetadataAsync(await asyncBufferFromUrl({ url, byteLength: size }));
     let row = 0;
     const groups: RowGroup[] = [];
     for (const rg of meta.row_groups) {
@@ -93,7 +94,7 @@ async function loadParts(): Promise<Part[]> {
         box: { west: stat("xmin", "min_value"), east: stat("xmax", "max_value"), south: stat("ymin", "min_value"), north: stat("ymax", "max_value") },
       });
     }
-    return { file, meta, groups };
+    return { url, size, groups };
   });
 }
 
@@ -122,32 +123,34 @@ export function milesBetween(aLat: number, aLng: number, bLat: number, bLng: num
 export async function findBusinesses(opts: { lat: number; lng: number; radiusMiles: number; groups: string[] }) {
   const box = boxAround(opts.lat, opts.lng, opts.radiusMiles);
   const parts = await getParts();
-  const jobs = parts.flatMap((p) =>
-    p.groups
-      .filter((g) => g.box.west <= box.east && g.box.east >= box.west && g.box.south <= box.north && g.box.north >= box.south)
-      .map((g) => ({ part: p, group: g })),
-  );
+  const overlaps = ({ box: b }: RowGroup) => b.west <= box.east && b.east >= box.west && b.south <= box.north && b.north >= box.south;
 
   let scanned = 0;
   const found: (FoundBusiness & { brand: boolean })[] = [];
-  await mapLimit(jobs, 5, async ({ part, group }) => {
-    const rows = (await parquetReadObjects({
-      file: part.file,
-      metadata: part.meta,
-      compressors,
-      columns: COLUMNS,
-      rowStart: group.start,
-      rowEnd: group.end,
-    })) as unknown as Row[];
-    for (const row of rows) {
-      const [lng, lat] = row.geometry.coordinates;
-      const miles = milesBetween(opts.lat, opts.lng, lat, lng);
-      if (miles > opts.radiusMiles) continue;
-      scanned++;
-      const hit = toBusiness(row, miles, opts.groups);
-      if (hit) found.push(hit);
-    }
-  });
+  for (const part of parts) {
+    const groups = part.groups.filter(overlaps);
+    if (!groups.length) continue;
+    const file = await asyncBufferFromUrl({ url: part.url, byteLength: part.size });
+    const metadata = await parquetMetadataAsync(file);
+    await mapLimit(groups, 2, async (group) => {
+      const rows = (await parquetReadObjects({
+        file,
+        metadata,
+        compressors,
+        columns: COLUMNS,
+        rowStart: group.start,
+        rowEnd: group.end,
+      })) as unknown as Row[];
+      for (const row of rows) {
+        const [lng, lat] = row.geometry.coordinates;
+        const miles = milesBetween(opts.lat, opts.lng, lat, lng);
+        if (miles > opts.radiusMiles) continue;
+        scanned++;
+        const hit = toBusiness(row, miles, opts.groups);
+        if (hit) found.push(hit);
+      }
+    });
+  }
 
   return { scanned, businesses: dropChains(dropDuplicates(found)).sort((a, b) => a.miles - b.miles) };
 }

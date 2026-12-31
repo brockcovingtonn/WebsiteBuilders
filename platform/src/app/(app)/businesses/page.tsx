@@ -4,7 +4,7 @@ import { BusinessList, CheckWebsites } from "@/components/business-list";
 import { isUuid, STAGE_LABEL } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 import { STAGES, type Stage } from "@/lib/db/schema";
-import { hostOf } from "@/lib/util";
+import { hostOf, SEARCH_LIMIT } from "@/lib/util";
 
 export const metadata = { title: "Businesses" };
 
@@ -46,8 +46,9 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
           <h1>Businesses</h1>
           <p className="text-soft">
             {total.n.toLocaleString()} {total.n === 1 ? "business" : "businesses"}
-            {area && <> within {area.radiusMiles} miles of {area.label}. <Link className="link" href="/businesses">Show all areas</Link></>}
+            {area && <> within {area.radiusMiles} {area.radiusMiles === 1 ? "mile" : "miles"} of {area.label}. <Link className="link" href="/businesses">Show all areas</Link></>}
           </p>
+          {area && area.kept >= SEARCH_LIMIT && <p className="text-sm text-soft">This search reached its limit of {SEARCH_LIMIT.toLocaleString()}, so some were left out. Search a smaller distance to see them all.</p>}
         </div>
         <Link href="/find" className="btn">Find more</Link>
       </div>

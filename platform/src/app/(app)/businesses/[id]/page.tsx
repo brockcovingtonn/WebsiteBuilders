@@ -64,7 +64,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
               {siteRows.map((s) => (
                 <div key={s.id} className="border-b border-line pb-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div><p className="font-medium">{s.name}</p><p className="text-sm text-soft">Edited {ago(s.updatedAt)}</p></div>
+                    <div><p className="font-medium">{s.name}</p><p className="text-sm text-soft">Edited {ago(s.updatedAt).toLowerCase()}</p></div>
                     <Link href={`/builder/${s.id}`} className="btn">Open in builder</Link>
                   </div>
                   <ul className="mt-3 space-y-3">
@@ -151,6 +151,7 @@ function Fit({ b }: { b: Business }) {
         <span><span className="font-medium">{b.audit.note}</span><br /><span className="text-sm text-soft">{b.score === null ? "Not scored. Look at the site and decide." : "Opportunity score out of 100"}</span></span>
       </div>
       {!!b.audit.findings.length && b.audit.state === "ok" && <ul className="mt-3 list-disc space-y-1 pl-5">{b.audit.findings.map((f) => <li key={f}>{f}</li>)}</ul>}
+      {(b.audit.state === "none" || b.audit.state === "social_only") && <p className="note mt-3">The directory can miss a website. Search the web before you reach out.</p>}
       {!!b.scoreReasons.length && (
         <details className="mt-3 text-sm">
           <summary className="font-medium">How it was scored</summary>

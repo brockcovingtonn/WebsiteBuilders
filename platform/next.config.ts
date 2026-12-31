@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Self-contained server output, used by the Dockerfile.
   output: "standalone",
   outputFileTracingIncludes: { "/*": ["./drizzle/**/*"] },
+  // Local data and secrets must never end up in a build.
+  outputFileTracingExcludes: { "/*": ["./.data/**/*", "./.env*", "./tests/**/*"] },
   serverExternalPackages: ["@electric-sql/pglite", "pg", "zipcodes"],
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "6mb" } },

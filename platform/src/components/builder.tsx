@@ -184,7 +184,9 @@ export function Builder({ site, business, images: startImages, aiReady, note }: 
         </aside>
 
         <div className="order-1 flex h-[70dvh] min-h-0 justify-center bg-[#dfe5e1] lg:order-2 lg:h-auto">
-          <iframe ref={frame} title="Preview" srcDoc={firstHtml} sandbox="allow-scripts" className={`h-full bg-white ${phone ? "w-[390px] max-w-full shadow-lg" : "w-full"}`} />
+          <Scaled width={phone ? 390 : 1280}>
+            <iframe ref={frame} title="Preview" srcDoc={firstHtml} sandbox="allow-scripts" className="size-full bg-white" />
+          </Scaled>
         </div>
 
         <aside className="order-3 flex min-h-0 flex-col border-l border-line bg-white">
@@ -197,6 +199,24 @@ export function Builder({ site, business, images: startImages, aiReady, note }: 
           <AiBox ready={aiReady} busy={aiBusy} thread={thread} focus={panel === "section" && section ? SECTION_INFO[section.type].label : null} ask={askAi} />
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** Shows its content at a real screen width, shrunk to fit the space there is. */
+function Scaled({ width, children }: { width: number; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const watch = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, []);
+  const wide = Math.max(width, width > 1000 ? size.w : 0);
+  const scale = size.w ? Math.min(1, size.w / wide) : 1;
+  return (
+    <div ref={box} className="relative w-full overflow-hidden">
+      <div className="absolute top-0 left-1/2" style={{ width: wide, height: size.h / scale, transform: `translateX(${(-wide * scale) / 2}px) scale(${scale})`, transformOrigin: "0 0" }}>{children}</div>
     </div>
   );
 }

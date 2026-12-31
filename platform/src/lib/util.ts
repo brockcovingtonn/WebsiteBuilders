@@ -1,3 +1,6 @@
+/** Most businesses one search will save. */
+export const SEARCH_LIMIT = 1000;
+
 /** Runs `fn` over `items` with at most `limit` running at once, keeping order. */
 export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);

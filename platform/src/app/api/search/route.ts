@@ -4,8 +4,7 @@ import { fail, signedIn } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { resolveArea } from "@/lib/discovery/area";
 import { findBusinesses } from "@/lib/discovery/directory";
-
-const LIMIT = 1000;
+import { SEARCH_LIMIT } from "@/lib/util";
 
 export const POST = signedIn(
   z.object({ area: z.string().min(2).max(120), radiusMiles: z.number().min(0.5).max(25), groups: z.array(z.string()).min(1).max(20) }),
@@ -23,7 +22,7 @@ export const POST = signedIn(
 
     const total = result.businesses.length;
     // Over the limit, keep the ones without a website, then the nearest.
-    const kept = result.businesses.sort((a, b) => Number(!!a.website) - Number(!!b.website) || a.miles - b.miles).slice(0, LIMIT);
+    const kept = result.businesses.sort((a, b) => Number(!!a.website) - Number(!!b.website) || a.miles - b.miles).slice(0, SEARCH_LIMIT);
     const db = await getDb();
     const [search] = await db
       .insert(schema.searches)

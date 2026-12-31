@@ -1,0 +1,41 @@
+# Platform
+
+The private back end: inquiries, finding and ranking local businesses, client records, outreach, the sample site builder, and private links for clients.
+
+## Run it on your computer
+
+Needs Node 22 or newer.
+
+```
+npm install
+npm run dev
+```
+
+Open http://localhost:4000 and create the first account. Data is kept in `.data/`. To turn on AI, copy `.env.example` to `.env.local` and add an Anthropic API key.
+
+Checks: `npm test` and `npm run typecheck`.
+
+## Put it online
+
+Any host that runs a Docker container works, with a Postgres database. Set the variables in `.env.example`; `DATABASE_URL`, `APP_URL`, `WEBSITE_ORIGINS` and `SETUP_CODE` are required. The database tables are created on first start, in their own `app` schema.
+
+Run it behind HTTPS, on a host that sets `X-Forwarded-For` (used for rate limits). Vercel isn't a good fit: its fair use rules exclude scrapers, and this app reads other businesses' websites.
+
+## Inquiry form
+
+The public website sends `POST /api/inquiries` as JSON.
+
+- Required: `name`, `email`, `message`
+- Optional: `phone`, `businessName`, `website`, `service`, `budget`, `source`, `page`
+- `fax` is a hidden field people never see. If it is filled in, the message is dropped.
+
+Answers: `201 {"ok":true}`, `422 {"ok":false,"errors":{"email":"..."}}`, `429 {"ok":false,"error":"..."}`.
+
+## How it works
+
+- **Finding businesses** (`src/lib/discovery`): reads the Overture Maps places data, a free directory whose licenses allow storing it. Google's rules don't allow saving its listings, so Google is only linked to.
+- **Checking websites** (`src/lib/audit.ts`, `src/lib/scoring.ts`): follows robots.txt, never connects to private addresses, and says "unknown" when a site blocks it instead of guessing.
+- **Sample sites** (`src/lib/site`): stored as a structured document, not HTML. The renderer escapes all text, so copied or AI-written text can't add code to a page.
+- **Outreach**: emails go out from your own mailbox, with the address and opt-out link US law requires. Anyone who opts out is blocked from further outreach.
+
+After changing `src/lib/db/schema.ts`, run `npm run db:generate`.

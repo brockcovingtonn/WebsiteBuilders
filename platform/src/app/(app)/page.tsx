@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, lte, notInArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, lte, notInArray } from "drizzle-orm";
 import Link from "next/link";
 import { getDb, schema } from "@/lib/db";
 import { STAGE_LABEL, today } from "@/lib/data";
@@ -14,10 +14,9 @@ export default async function Today() {
     db.select({ stage: businesses.stage, n: count() }).from(businesses).groupBy(businesses.stage),
     db.select({ id: activities.id, body: activities.body, at: activities.createdAt, businessId: businesses.id, name: businesses.name }).from(activities).innerJoin(businesses, eq(businesses.id, activities.businessId)).where(eq(activities.kind, "feedback")).orderBy(desc(activities.createdAt)).limit(5),
     db.select({ id: shares.id, views: shares.views, at: shares.lastViewedAt, businessId: businesses.id, name: businesses.name }).from(shares).innerJoin(sites, eq(sites.id, shares.siteId)).innerJoin(businesses, eq(businesses.id, sites.businessId)).where(lte(shares.lastViewedAt, new Date())).orderBy(desc(shares.lastViewedAt)).limit(5),
-    db.select().from(businesses).where(and(inArray(businesses.stage, ["found"]), eq(businesses.doNotContact, false))).orderBy(desc(businesses.score)).limit(20),
+    db.select().from(businesses).where(and(eq(businesses.stage, "found"), eq(businesses.doNotContact, false), isNotNull(businesses.score))).orderBy(desc(businesses.score)).limit(5),
   ]);
   const n = Object.fromEntries(stages.map((s) => [s.stage, s.n]));
-  const top = best.filter((b) => b.score !== null).slice(0, 5);
   const empty = !stages.length && !fresh.length;
 
   return (
@@ -35,7 +34,7 @@ export default async function Today() {
             {(["found", "good_fit", "contacted", "talking", "proposal", "client"] as const).map((s) => (
               <li key={s}>
                 <Link href={`/businesses?stage=${s}`} className="block px-4 py-3 hover:bg-tint">
-                  <span className="block text-2xl font-semibold tabular-nums">{n[s] ?? 0}</span>
+                  <span className="block text-2xl font-semibold tabular-nums">{(n[s] ?? 0).toLocaleString()}</span>
                   <span className="text-sm text-soft">{STAGE_LABEL[s]}</span>
                 </Link>
               </li>
@@ -45,7 +44,7 @@ export default async function Today() {
             <List title="Follow up now" none="Nobody is due for a follow-up." rows={due.map((b) => ({ key: b.id, href: `/businesses/${b.id}`, main: b.name, side: b.followUpOn === today() ? "Today" : `Was due ${b.followUpOn}`, sub: STAGE_LABEL[b.stage] }))} />
             <List title="New inquiries" none="No new inquiries." rows={fresh.map((q) => ({ key: q.id, href: "/inquiries", main: q.businessName || q.name, side: ago(q.createdAt), sub: q.message }))} />
             <List title="Clients looking at samples" none="Nobody has opened a sample yet." rows={[...feedback.map((f) => ({ key: f.id, href: `/businesses/${f.businessId}`, main: `${f.name} left feedback`, side: ago(f.at), sub: f.body })), ...viewed.map((v) => ({ key: v.id, href: `/businesses/${v.businessId}`, main: v.name, side: v.at ? ago(v.at) : "", sub: `Opened ${v.views} ${v.views === 1 ? "time" : "times"}` }))]} />
-            <List title="Best businesses to review" none="Check some websites on the Businesses page to rank them." rows={top.map((b) => ({ key: b.id, href: `/businesses/${b.id}`, main: b.name, side: `${b.score}`, sub: b.audit?.note ?? "" }))} />
+            <List title="Best businesses to review" none="Check some websites on the Businesses page to rank them." rows={best.map((b) => ({ key: b.id, href: `/businesses/${b.id}`, main: b.name, side: `${b.score}`, sub: b.audit?.note ?? "" }))} />
           </div>
         </>
       )}
