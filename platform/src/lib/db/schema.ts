@@ -1,0 +1,271 @@
+import {
+  boolean,
+  customType,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { SiteAudit, ScoreReason } from "@/lib/scoring";
+import type { SiteDoc } from "@/lib/site/doc";
+
+/**
+ * Everything lives in its own Postgres schema rather than `public`. Hosted
+ * Postgres providers such as Supabase publish `public` through an auto-generated
+ * API, and none of this should ever be reachable that way.
+ */
+export const app = pgSchema("app");
+
+const bytea = customType<{ data: Buffer; driverData: Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (v) => Buffer.from(v),
+});
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () =>
+  timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const users = app.table("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: createdAt(),
+});
+
+export const sessions = app.table("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const invites = app.table("invites", {
+  tokenHash: text("token_hash").primaryKey(),
+  email: text("email").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const settings = app.table("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+export const rateLimits = app.table("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});
+
+/** One row per AI request, so the settings page can show what it costs. */
+export const aiUsage = app.table("ai_usage", {
+  id: id(),
+  task: text("task").notNull(),
+  model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull(),
+  outputTokens: integer("output_tokens").notNull(),
+  createdAt: createdAt(),
+});
+
+export const searches = app.table("searches", {
+  id: id(),
+  label: text("label").notNull(),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+  radiusMiles: doublePrecision("radius_miles").notNull(),
+  groups: jsonb("groups").$type<string[]>().notNull(),
+  scanned: integer("scanned").notNull(),
+  kept: integer("kept").notNull(),
+  createdAt: createdAt(),
+});
+
+export const businesses = app.table(
+  "businesses",
+  {
+    id: id(),
+    /** Stable directory ID, null for businesses added by hand or from an inquiry. */
+    directoryId: text("directory_id"),
+    searchId: uuid("search_id").references(() => searches.id, { onDelete: "set null" }),
+    origin: text("origin").$type<"directory" | "inquiry" | "manual">().notNull(),
+    name: text("name").notNull(),
+    category: text("category"),
+    phone: text("phone"),
+    email: text("email"),
+    website: text("website"),
+    socials: jsonb("socials").$type<string[]>().notNull().default([]),
+    address: text("address"),
+    city: text("city"),
+    region: text("region"),
+    postcode: text("postcode"),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    confidence: doublePrecision("confidence"),
+    attribution: text("attribution"),
+
+    stage: text("stage").$type<Stage>().notNull().default("found"),
+    score: integer("score"),
+    scoreReasons: jsonb("score_reasons").$type<ScoreReason[]>().notNull().default([]),
+    audit: jsonb("audit").$type<SiteAudit>(),
+    auditedAt: timestamp("audited_at", { withTimezone: true }),
+
+    contactName: text("contact_name"),
+    contactRole: text("contact_role"),
+    details: text("details"),
+    plan: text("plan"),
+    setupFee: integer("setup_fee"),
+    monthlyFee: integer("monthly_fee"),
+    renewalDate: date("renewal_date"),
+    followUpOn: date("follow_up_on"),
+    doNotContact: boolean("do_not_contact").notNull().default(false),
+    optOutToken: text("opt_out_token").unique(),
+
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("businesses_directory_id").on(t.directoryId),
+    index("businesses_stage_score").on(t.stage, t.score),
+    index("businesses_follow_up").on(t.followUpOn),
+  ],
+);
+
+export const activities = app.table(
+  "activities",
+  {
+    id: id(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind")
+      .$type<"note" | "stage" | "outreach" | "share" | "feedback" | "site" | "inquiry" | "optout">()
+      .notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("activities_business").on(t.businessId, t.createdAt)],
+);
+
+export const outreach = app.table(
+  "outreach",
+  {
+    id: id(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    channel: text("channel").$type<"email" | "phone" | "visit" | "social">().notNull(),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    status: text("status").$type<"draft" | "sent">().notNull().default("draft"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("outreach_business").on(t.businessId)],
+);
+
+export const inquiries = app.table(
+  "inquiries",
+  {
+    id: id(),
+    businessId: uuid("business_id").references(() => businesses.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    businessName: text("business_name"),
+    website: text("website"),
+    service: text("service"),
+    budget: text("budget"),
+    message: text("message").notNull(),
+    source: text("source"),
+    page: text("page"),
+    status: text("status").$type<"new" | "handled" | "spam">().notNull().default("new"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("inquiries_status").on(t.status, t.createdAt)],
+);
+
+export const sites = app.table(
+  "sites",
+  {
+    id: id(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<SiteDoc>().notNull(),
+    /** Bumped on every save so two people editing cannot silently overwrite each other. */
+    revision: integer("revision").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("sites_business").on(t.businessId)],
+);
+
+export const siteVersions = app.table(
+  "site_versions",
+  {
+    id: id(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    doc: jsonb("doc").$type<SiteDoc>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("site_versions_site").on(t.siteId, t.createdAt)],
+);
+
+export const assets = app.table("assets", {
+  id: id(),
+  siteId: uuid("site_id")
+    .notNull()
+    .references(() => sites.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  bytes: bytea("bytes").notNull(),
+  createdAt: createdAt(),
+});
+
+export const shares = app.table(
+  "shares",
+  {
+    id: id(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    passcodeHash: text("passcode_hash"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    views: integer("views").notNull().default(0),
+    lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("shares_site").on(t.siteId)],
+);
+
+export const STAGES = [
+  "found",
+  "good_fit",
+  "contacted",
+  "talking",
+  "proposal",
+  "client",
+  "lost",
+  "not_a_fit",
+] as const;
+export type Stage = (typeof STAGES)[number];
+
+export type Business = typeof businesses.$inferSelect;
+export type Site = typeof sites.$inferSelect;
+export type Share = typeof shares.$inferSelect;
+export type Inquiry = typeof inquiries.$inferSelect;
+export type Outreach = typeof outreach.$inferSelect;
