@@ -1,0 +1,21 @@
+# Free test setup on Render. The database is on Neon, so its address goes in DATABASE_URL.
+# Before clients get links, change "plan: free" to "plan: 0.5c-512mb" ($7 a month, never sleeps).
+services:
+  - type: web
+    name: client-platform
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: platform
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      # Render asks for these two when the service is first created.
+      - key: DATABASE_URL
+        sync: false
+      - key: SETUP_CODE
+        sync: false
+      # AI stays off until ANTHROPIC_API_KEY is added in the service's Environment page.
+      # WEBSITE_ORIGINS goes there too, once the public website has an address.
+      - key: TEAM_TIMEZONE
+        value: America/Los_Angeles

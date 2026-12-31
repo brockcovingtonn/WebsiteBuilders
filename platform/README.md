@@ -17,7 +17,9 @@ Checks: `npm test` and `npm run typecheck`.
 
 ## Put it online
 
-Any host that runs a Docker container works, with a Postgres database. Set the variables in `.env.example`; `DATABASE_URL`, `APP_URL`, `WEBSITE_ORIGINS` and `SETUP_CODE` are required. The database tables are created on first start, in their own `app` schema.
+Any host that runs a Docker container works, with a Postgres database. Set the variables in `.env.example`; `DATABASE_URL`, `APP_URL`, `WEBSITE_ORIGINS` and `SETUP_CODE` are required (Render supplies its own address, so `APP_URL` can be left out there). The database tables are created on first start, in their own `app` schema.
+
+`render.yaml` in the repository root sets it up on Render's free plan with a free Neon database, for testing only: it sleeps after 15 idle minutes and searches are slow. In Render, choose New > Blueprint, pick this repository, then enter the Neon connection string and a setup code you make up. Move to a paid plan before clients get links.
 
 Run it behind HTTPS, on a host that sets `X-Forwarded-For` (used for rate limits). Vercel isn't a good fit: its fair use rules exclude scrapers, and this app reads other businesses' websites.
 

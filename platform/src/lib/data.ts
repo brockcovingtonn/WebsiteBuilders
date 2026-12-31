@@ -62,6 +62,7 @@ export async function siteImages(siteId: string) {
   return rows.map((r) => ({ src: `/files/${r.id}`, name: r.name }));
 }
 
-export const baseUrl = () => (process.env.APP_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+/** Render sets RENDER_EXTERNAL_URL itself, so APP_URL is only needed there for a custom domain. */
+export const baseUrl = () => (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:4000").replace(/\/+$/, "");
 /** Today's date where the team works; servers usually run on UTC. */
 export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: process.env.TEAM_TIMEZONE || "America/Los_Angeles" });
