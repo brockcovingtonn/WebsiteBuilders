@@ -1,5 +1,5 @@
 import "server-only";
-import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from "hyparquet";
+import { parquetMetadataAsync, parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { matchesGroups, humanCategory } from "./categories";
 import { mapLimit } from "@/lib/util";
@@ -74,11 +74,33 @@ async function listLatest(): Promise<{ key: string; size: number }[]> {
   });
 }
 
+/**
+ * Reads slices of a remote file. On a slow server, unpacking one slice can take
+ * long enough that the bucket closes the idle connection, so failed reads are retried.
+ */
+export function remoteFile(url: string, byteLength: number, pauseMs = 300) {
+  return {
+    byteLength,
+    async slice(start: number, end = byteLength): Promise<ArrayBuffer> {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const res = await fetch(url, { headers: { Range: `bytes=${start}-${end - 1}` }, cache: "no-store" });
+          if (res.status !== 206) throw new Error(`Business directory returned ${res.status}`);
+          return await res.arrayBuffer();
+        } catch (e) {
+          if (attempt === 4) throw e;
+          await new Promise((r) => setTimeout(r, pauseMs * attempt));
+        }
+      }
+    },
+  };
+}
+
 async function loadParts(): Promise<Part[]> {
   const files = await listLatest();
   return mapLimit(files, 2, async ({ key, size }) => {
     const url = BUCKET + key;
-    const meta = await parquetMetadataAsync(await asyncBufferFromUrl({ url, byteLength: size }));
+    const meta = await parquetMetadataAsync(remoteFile(url, size));
     let row = 0;
     const groups: RowGroup[] = [];
     for (const rg of meta.row_groups) {
@@ -130,7 +152,7 @@ export async function findBusinesses(opts: { lat: number; lng: number; radiusMil
   for (const part of parts) {
     const groups = part.groups.filter(overlaps);
     if (!groups.length) continue;
-    const file = await asyncBufferFromUrl({ url: part.url, byteLength: part.size });
+    const file = remoteFile(part.url, part.size);
     const metadata = await parquetMetadataAsync(file);
     await mapLimit(groups, 2, async (group) => {
       const rows = (await parquetReadObjects({

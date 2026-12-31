@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditWebsite } from "@/lib/audit";
 import { resolveArea } from "@/lib/discovery/area";
-import { cleanUrl, isSocial, milesBetween, toBusiness } from "@/lib/discovery/directory";
+import { cleanUrl, isSocial, milesBetween, remoteFile, toBusiness } from "@/lib/discovery/directory";
 import { emailFooter, templateEmail } from "@/lib/outreach";
 import { isPublicAddress, safeFetch } from "@/lib/safe-fetch";
 import { scoreBusiness } from "@/lib/scoring";
@@ -103,5 +103,23 @@ describe("outreach", () => {
     expect(templateEmail({ ...o, hasSample: true }).body).toContain("[LINK]");
     expect(templateEmail({ ...o, hasSample: false }).body).not.toContain("[LINK]");
     expect(emailFooter({ company: "Studio", postalAddress: "PO Box 1", optOutUrl: "https://x/o/t" })).toMatch(/PO Box 1[\s\S]*https:\/\/x\/o\/t/);
+  });
+});
+
+describe("directory reads", () => {
+  it("retries when the connection drops partway", async () => {
+    let calls = 0;
+    const server = http.createServer((req, res) => {
+      if (++calls === 1) return void req.socket.destroy();
+      res.writeHead(206).end(req.headers.range);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      const file = remoteFile(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, 100, 1);
+      expect(Buffer.from(await file.slice(10, 20)).toString()).toBe("bytes=10-19");
+      expect(calls).toBe(2);
+    } finally {
+      server.close();
+    }
   });
 });

@@ -11,19 +11,25 @@ async function connect(): Promise<Db> {
   const url = process.env.DATABASE_URL;
 
   if (url) {
-    const { Pool } = await import("pg");
+    const { Client, Pool } = await import("pg");
     const { drizzle } = await import("drizzle-orm/node-postgres");
     const { migrate } = await import("drizzle-orm/node-postgres/migrator");
-    const pool = new Pool({ connectionString: url, max: 10 });
-    const lock = await pool.connect();
+    // The lock belongs to one connection, which a connection pooler (Neon's
+    // "-pooler" address) doesn't guarantee, so migrations connect directly.
+    const direct = new Client({ connectionString: url.replace(/-pooler(?=\.[^/@]*neon\.tech)/, "") });
+    direct.on("error", (e) => console.error("Database connection lost:", e.message));
+    await direct.connect();
     try {
       // Two servers starting together must not run the same migration twice.
-      await lock.query("select pg_advisory_lock(727001)");
-      await migrate(drizzle(lock, { schema }), { migrationsFolder });
+      await direct.query("select pg_advisory_lock(727001)");
+      await migrate(drizzle(direct, { schema }), { migrationsFolder });
     } finally {
-      await lock.query("select pg_advisory_unlock(727001)").catch(() => {});
-      lock.release();
+      // Closing the connection also releases the lock.
+      await direct.end().catch(() => {});
     }
+    const pool = new Pool({ connectionString: url, max: 10 });
+    // Databases that sleep when idle drop open connections. The pool replaces them.
+    pool.on("error", (e) => console.error("Database connection lost:", e.message));
     return drizzle(pool, { schema });
   }
 
