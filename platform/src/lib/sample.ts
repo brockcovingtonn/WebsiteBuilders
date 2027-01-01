@@ -36,7 +36,10 @@ type Example = {
   contact?: [name: string, role: string];
   email?: boolean;
   website?: string;
-  audit: [state: SiteAudit["state"], need: number, note: string, findings?: string[]];
+  /** Made-up license number, longer than any real one. */
+  license?: string;
+  /** Left out for a business known only from the license list. */
+  audit?: [state: SiteAudit["state"], need: number, note: string, findings?: string[]];
   follow?: [inDays: number, note: string];
   fees?: [setup: number, monthly: number];
   details?: string;
@@ -46,8 +49,8 @@ type Example = {
   log?: Event[];
 };
 
-const NONE: Example["audit"] = ["none", 60, "No website listed"];
-const SOCIAL: Example["audit"] = ["social_only", 55, "Only on social media"];
+const NONE: NonNullable<Example["audit"]> = ["none", 60, "No website listed"];
+const SOCIAL: NonNullable<Example["audit"]> = ["social_only", 55, "Only on social media"];
 const offer = (setup: number, monthly: number): ProposalItem[] => [
   { name: "Website design and setup", detail: "A five-page site written and designed for you, set up on your own web address.", amount: setup, every: "once" },
   { name: "Hosting, updates and changes", detail: "We keep it online and secure, and make the small changes you send us.", amount: monthly, every: "month" },
@@ -59,7 +62,7 @@ const about = (d: SiteDoc, heading: string, body: string) => d.sections.splice(d
 /** Every name, number and price here is made up. Phone numbers use 555-01xx and emails use example.com, which reach nobody. */
 const EXAMPLES: Example[] = [
   {
-    name: "Three Oaks Plumbing", category: "Plumbing", city: "Van Nuys", stage: "proposal", n: 1, contact: ["Ray Delgado", "Owner"], email: true, audit: NONE,
+    name: "Three Oaks Plumbing", category: "Plumbing", city: "Van Nuys", stage: "proposal", n: 1, license: "99000001", contact: ["Ray Delgado", "Owner"], email: true, audit: NONE,
     details: "Mostly older homes. Best time to call is before 8 am. Wants the phone number big.",
     site: (d) => { hours(d, [["Monday to Friday", "7 am to 5 pm"], ["Saturday", "8 am to noon"]]); about(d, "Ray and two vans", "Ray has been fixing pipes in the Valley since he was nineteen. Today he runs two vans with his cousin Luis.\n\nCall the number on this page and one of them picks up."); show(d, "faq", (s) => { s.items = [{ ...emptyItem(), title: "Do you come out the same day?", text: "If you call before noon, usually yes." }, { ...emptyItem(), title: "Do you charge to give a quote?", text: "No. We look at the job and give you a price before we start." }]; }); },
     viewed: [4, 1], proposal: { status: "sent", items: offer(600, 150), sent: 2, views: 3 },
@@ -75,16 +78,18 @@ const EXAMPLES: Example[] = [
     site: (d) => hours(d, [["Monday to Friday", "8 am to 6 pm"], ["Saturday", "9 am to 2 pm"]]), viewed: [2, 1], log: [[3, "outreach", "Emailed: A question about the Northside Auto Care website"]],
   },
   {
-    name: "Lupe's Yard & Garden", category: "Landscaping", city: "Sherman Oaks", stage: "good_fit", n: 4, contact: ["Lupe Ortega", "Owner"], audit: NONE, site: () => {},
+    name: "Lupe's Yard & Garden", category: "Landscaping", city: "Sherman Oaks", stage: "good_fit", n: 4, license: "99000004", contact: ["Lupe Ortega", "Owner"], audit: NONE, site: () => {},
   },
   { name: "Corner Chair Barbers", category: "Barber shop", city: "Burbank", stage: "contacted", n: 5, audit: SOCIAL, site: (d) => hours(d, [["Tuesday to Saturday", "10 am to 7 pm"]]), log: [[7, "outreach", "Messaged on social media\n\nSent a link to the sample."]] },
   { name: "Bright Smile Family Dental", category: "Dentist", city: "Encino", stage: "client", n: 6, contact: ["Dr. Priya Nair", "Dentist"], email: true, website: "https://brightsmile.example", audit: ["ok", 30, "Website has some problems", ["Slow to respond (5.2 seconds)", "Phone number can't be tapped to call"]], fees: [900, 250], follow: [12, "Ask how the new booking page is going"], site: (d) => hours(d, [["Monday to Thursday", "8 am to 5 pm"], ["Friday", "8 am to 1 pm"]]), proposal: { status: "accepted", items: offer(900, 250), sent: 24, views: 5, by: "Priya Nair" }, log: [[22, "feedback", "Priya Nair accepted the proposal: A new website for Bright Smile Family Dental."], [10, "note", "Site is live. Old domain moved over without any trouble."]] },
-  { name: "Valley Spark Electric", category: "Electrician", city: "Tarzana", stage: "client", n: 7, contact: ["Tom Reyes", "Owner"], email: true, audit: NONE, fees: [500, 150], site: () => {}, follow: [-1, "Send this month's invoice"], log: [[40, "note", "First client! Came from a neighbor of Ray's."]] },
+  { name: "Valley Spark Electric", category: "Electrician", city: "Tarzana", stage: "client", n: 7, license: "99000007", contact: ["Tom Reyes", "Owner"], email: true, audit: NONE, fees: [500, 150], site: () => {}, follow: [-1, "Send this month's invoice"], log: [[40, "note", "First client! Came from a neighbor of Ray's."]] },
   { name: "Second Spring Vintage", category: "Vintage store", city: "Studio City", stage: "good_fit", n: 8, email: true, audit: SOCIAL },
   { name: "Hilltop Tax & Books", category: "Tax services", city: "Woodland Hills", stage: "found", n: 9, email: true, website: "http://hilltoptax.example", audit: ["ok", 47, "Website has clear problems", ["Not set up for phones", "Built with outdated page code", "No description for search results"]] },
   { name: "Iron Poppy Fitness", category: "Gym", city: "Canoga Park", stage: "found", n: 10, website: "http://ironpoppy.example", audit: ["broken", 58, "Website doesn't load"] },
   { name: "Wagging Well Grooming", category: "Pet groomer", city: "Northridge", stage: "found", n: 11, audit: NONE },
   { name: "Sol y Sal Cocina", category: "Mexican restaurant", city: "Van Nuys", stage: "found", n: 12, email: true, audit: SOCIAL },
+  { name: "Ortiz & Daughters Plumbing", category: "Plumbing", city: "Van Nuys", stage: "found", n: 14, license: "99000014" },
+  { name: "Cool Canyon Air", category: "Heating and air conditioning", city: "Reseda", stage: "found", n: 15, license: "99000015" },
   { name: "Clearview Window Cleaning", category: "Window cleaning", city: "Chatsworth", stage: "lost", n: 13, audit: NONE, log: [[14, "note", "Nephew is building one. Check back in the summer."]] },
 ];
 
@@ -95,12 +100,13 @@ export async function addSample(userId: string) {
   const day = today();
   await db.transaction(async (tx) => {
     for (const e of EXAMPLES) {
-      const [state, need, note, findings = []] = e.audit;
-      const audit: SiteAudit = { state, need, note, findings };
+      const [state, need, note, findings = []] = e.audit ?? NONE;
+      const audit: SiteAudit | null = e.audit ? { state, need, note, findings } : null;
       const facts = {
         phone: `+181855501${String(e.n).padStart(2, "0")}`,
         email: e.email ? `hello${e.n}@example.com` : null,
-        address: `${e.n}00 Sample St`,
+        address: e.audit ? `${e.n}00 Sample St` : null,
+        licenseNo: e.license ?? null,
         confidence: 0.9,
         attribution: "Sample",
         audit,
@@ -109,7 +115,7 @@ export async function addSample(userId: string) {
       const [b] = await tx
         .insert(businesses)
         .values({
-          ...facts, origin: "manual", sample: true, name: e.name, category: e.category, website: e.website ?? null, city: e.city, region: "CA", stage: e.stage, score, scoreReasons: reasons, auditedAt: back(10),
+          ...facts, origin: "manual", sample: true, name: e.name, category: e.category, website: e.website ?? null, city: e.city, region: "CA", stage: e.stage, score, scoreReasons: reasons, auditedAt: audit ? back(10) : null, websiteKnown: !!audit,
           contactName: e.contact?.[0], contactRole: e.contact?.[1], details: e.details, setupFee: e.fees?.[0], monthlyFee: e.fees?.[1], followUpOn: e.follow ? addDays(day, e.follow[0]) : null, followUpNote: e.follow?.[1], createdAt: back(45),
         })
         .returning();

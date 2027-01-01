@@ -64,6 +64,7 @@ export const siteDocSchema = z.object({
     phone: z.string().max(60),
     email: z.string().max(200),
     address: z.string().max(300),
+    license: z.string().max(20).describe("State contractor license number, digits only. Copy it exactly or leave it empty."),
     hours: z.array(z.object({ days: z.string().max(60), time: z.string().max(60) })).max(14),
   }),
   socials: z.array(z.string().max(500)).max(12),

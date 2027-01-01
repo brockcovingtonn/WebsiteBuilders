@@ -91,15 +91,19 @@ export const businesses = app.table(
   "businesses",
   {
     id: id(),
-    /** Stable directory ID, null for businesses added by hand or from an inquiry. */
+    /** Stable directory ID ("cslb:" plus the license for contractors with no listing), null for businesses added by hand or from an inquiry. */
     directoryId: text("directory_id"),
     searchId: uuid("search_id").references(() => searches.id, { onDelete: "set null" }),
-    origin: text("origin").$type<"directory" | "inquiry" | "manual">().notNull(),
+    origin: text("origin").$type<"directory" | "license" | "inquiry" | "manual">().notNull(),
     name: text("name").notNull(),
     category: text("category"),
     phone: text("phone"),
     email: text("email"),
     website: text("website"),
+    /** False until someone looks, for sources that never list websites. */
+    websiteKnown: boolean("website_known").notNull().default(true),
+    /** State contractor license. Empty means a person said the matched one isn't theirs. */
+    licenseNo: text("license_no"),
     socials: jsonb("socials").$type<string[]>().notNull().default([]),
     address: text("address"),
     city: text("city"),
@@ -136,9 +140,35 @@ export const businesses = app.table(
   },
   (t) => [
     uniqueIndex("businesses_directory_id").on(t.directoryId),
+    index("businesses_license").on(t.licenseNo),
     index("businesses_stage_score").on(t.stage, t.score),
     index("businesses_follow_up").on(t.followUpOn),
   ],
+);
+
+/** The state's licensed contractors for the counties we work in, replaced on every load. */
+export const contractors = app.table(
+  "contractors",
+  {
+    licenseNo: text("license_no").primaryKey(),
+    name: text("name").notNull(),
+    otherNames: text("other_names").array().notNull(),
+    /** Where the state sends mail. Often someone's home, so never shown to clients. */
+    mailingAddress: text("mailing_address"),
+    city: text("city"),
+    postcode: text("postcode"),
+    county: text("county").notNull(),
+    /** Ten digits. */
+    phone: text("phone"),
+    entity: text("entity"),
+    issuedOn: date("issued_on"),
+    expiresOn: date("expires_on"),
+    status: text("status").notNull(),
+    classes: text("classes").array().notNull(),
+    workersComp: text("workers_comp"),
+    loadedAt: timestamp("loaded_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("contractors_phone").on(t.phone), index("contractors_postcode").on(t.postcode)],
 );
 
 export const activities = app.table(
@@ -300,6 +330,7 @@ export const STAGES = [
 export type Stage = (typeof STAGES)[number];
 
 export type Business = typeof businesses.$inferSelect;
+export type Contractor = typeof contractors.$inferSelect;
 export type Site = typeof sites.$inferSelect;
 export type Share = typeof shares.$inferSelect;
 export type Inquiry = typeof inquiries.$inferSelect;

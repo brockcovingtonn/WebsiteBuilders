@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Finder } from "@/components/finder";
 import { Builder } from "@/components/builder";
 import { ProposalAnswer } from "@/components/proposal-answer";
 import { ProposalEditor } from "@/components/proposal-editor";
@@ -7,6 +8,7 @@ import { ProposalView } from "@/components/proposal-view";
 import { dollars, startingItems, totals, type ProposalEdit } from "@/lib/proposal";
 import type { SiteDoc } from "@/lib/site/doc";
 import { renderSite } from "@/lib/site/render";
+import type { ListState } from "@/lib/discovery/contractors";
 import { hooks } from "./stubs";
 
 /** Screens saved from the real platform, plus the parts that run for real here: the builder and proposals. */
@@ -15,11 +17,13 @@ type Data = { screens: Record<string, string>; after: Record<string, string>; si
 declare const PREVIEW: Data;
 const D = PREVIEW;
 const COMPANY = "Your Studio";
+const LIST: ListState = { status: "ready", counties: ["Los Angeles"], kept: 5, loadedAt: new Date().toISOString(), startedAt: null, error: null };
 const site = (businessId: string) => D.sites.find((s) => s.businessId === businessId)!;
 
 const STOPS: [path: string, title: string, text: string][] = [
   ["/", "Your day", "Who to call, what clients did and what to do next."],
   ["/pipeline", "Pipeline", "Everyone you're working on, by stage, each with a next step."],
+  ["/find", "Find contractors", "Tap Find contractors to see sample results, then open one."],
   [`/businesses/${D.marigold}`, "One client", "Their details, notes, sample site, proposal and messages."],
   [`/builder/${site(D.marigold).id}`, "Site builder", "This works. Scroll down, change some words, or try another look."],
   [`/s/${site(D.marigold).id}`, "What the client sees", "Their sample on a private link, with your changes."],
@@ -43,11 +47,11 @@ function App() {
     const clean = to.replace(/#.*$/, "") || "/";
     setPath(clean);
     setToast("");
-    const match = at ?? STOPS.findIndex(([p], n) => p === clean && (n !== 7 || answer?.yes));
+    const match = at ?? STOPS.findIndex(([p], n) => p === clean && (n !== STOPS.length - 1 || answer?.yes));
     if (match >= 0) setStop(match);
     scrollTo(0, 0);
   };
-  useEffect(() => { Object.assign(hooks, { go, say, today: D.today, sent: (p: ProposalEdit) => { setSent(p); setFinished(true); setAnswer(null); go("/client-proposal", 6); } }); });
+  useEffect(() => { Object.assign(hooks, { go, say, today: D.today, sent: (p: ProposalEdit) => { setSent(p); setFinished(true); setAnswer(null); go("/client-proposal", STOPS.findIndex(([p]) => p === "/client-proposal")); } }); });
 
   const click = (e: React.MouseEvent) => {
     const el = e.target as HTMLElement;
@@ -70,7 +74,7 @@ function App() {
       if (row) (row as HTMLElement).style.display = "none";
       return say(label === "Done" ? "Ticked off. This preview forgets it when you leave the screen." : "Moved to next week. This preview forgets it when you leave the screen.");
     }
-    say(label.includes("Find businesses") ? "Searching works once it's online. A test around Van Nuys found 1,000 businesses." : "This button needs the live platform.");
+    say("This button needs the live platform.");
   };
 
   const page = () => {
@@ -86,6 +90,16 @@ function App() {
           <header className="flex items-center justify-between gap-4 bg-ink px-4 py-2 text-white"><p className="min-w-0 truncate text-sm">A sample website for {s.business}, made by {COMPANY}</p><button className="btn btn-quiet btn-sm shrink-0">Give feedback</button></header>
           <iframe title="Sample" srcDoc={renderSite(docs.current.get(id)!)} sandbox="allow-same-origin" className="min-h-0 w-full flex-1 bg-white" />
         </div>
+      );
+    }
+    if (path === "/find") {
+      return (
+        <main className="mx-auto max-w-6xl px-4 py-6">
+          <a href="/" className="text-sm text-soft">Today</a>
+          <h1 className="mt-1">Find businesses</h1>
+          <p className="mt-1 max-w-prose text-soft">The live platform searches a directory of local businesses and the state&apos;s list of licensed contractors. The results here are made up.</p>
+          <div data-live><Finder defaultArea="Van Nuys, CA" start="licensed" list={LIST} /></div>
+        </main>
       );
     }
     if (path === "/proposal") {

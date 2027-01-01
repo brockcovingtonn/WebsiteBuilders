@@ -22,6 +22,12 @@ await page.click("text=Create account");
 await page.click("text=Try it with sample data");
 await page.waitForSelector("text=made-up sample businesses");
 
+// Made-up license records for the sample contractors, in the state's format.
+const LICENSES = [["99000001", "THREE OAKS PLUMBING", "VAN NUYS", "91401", "01", "Sole Owner", "05/12/2009", "C36", "Exempt"], ["99000004", "LUPE'S YARD & GARDEN", "SHERMAN OAKS", "91403", "04", "Sole Owner", "02/03/2016", "C27", "Exempt"], ["99000007", "VALLEY SPARK ELECTRIC", "TARZANA", "91356", "07", "Corporation", "09/21/2012", "C10", "Workers' Compensation Insurance"], ["99000014", "ORTIZ & DAUGHTERS PLUMBING", "VAN NUYS", "91401", "14", "Sole Owner", "11/04/2003", "C36", "Exempt"], ["99000015", "COOL CANYON AIR", "RESEDA", "91335", "15", "Limited Liability", "06/18/2019", "C20| C10", "Workers' Compensation Insurance"]];
+const file = ["LicenseNo,BusinessName,MailingAddress,City,County,ZIPCode,BusinessPhone,BusinessType,IssueDate,ExpirationDate,PrimaryStatus,Classifications(s),WorkersCompCoverageType", ...LICENSES.map(([no, name, city, zip, n, type, since, classes, comp]) => `${no},${name},PO BOX ${Number(n)},${city},Los Angeles,${zip},(818) 555 01${n},${type},${since},12/31/2030,CLEAR,${classes},${comp}`)].join("\n");
+const loaded = await page.evaluate((body) => fetch("/api/contractors?counties=Los%20Angeles", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body }).then((r) => r.status), file);
+if (loaded !== 200) throw new Error(`Sample licenses didn't load: ${loaded}`);
+
 const grab = async (url) => {
   await page.goto(base + url, { waitUntil: "networkidle" });
   return page.evaluate(() => {
@@ -37,6 +43,7 @@ const links = async (sel) => [...new Set(await page.locator(sel).evaluateAll((l)
 for (const u of ["/", "/pipeline", "/inquiries", "/find", "/settings", "/businesses"]) screens[u] = await grab(u);
 const records = (await links("ul.panel a")).filter((h) => h.startsWith("/businesses/"));
 for (const s of ["found", "good_fit", "contacted", "talking", "proposal", "client"]) screens[`/businesses?stage=${s}`] = await grab(`/businesses?stage=${s}`);
+screens["/businesses?search=licensed"] = await grab("/businesses?license=yes");
 const sites = [], ids = {};
 for (const u of records) {
   screens[u] = await grab(u);

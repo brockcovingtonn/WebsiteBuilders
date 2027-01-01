@@ -379,6 +379,7 @@ function SiteEditor({ doc, change, images, upload }: { doc: SiteDoc; change: (d:
       <Text label="Phone" value={doc.contact.phone} set={(phone) => contact({ phone })} />
       <Text label="Email" value={doc.contact.email} set={(email) => contact({ email })} />
       <Text label="Address" value={doc.contact.address} set={(address) => contact({ address })} />
+      <Text label="Contractor license number" value={doc.contact.license ?? ""} set={(license) => contact({ license: license.slice(0, 20) })} />
       <div>
         <span className="label">Hours</span>
         <div className="space-y-2">

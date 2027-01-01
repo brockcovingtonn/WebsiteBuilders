@@ -36,8 +36,9 @@ export async function fetchPage(url: string) {
 const broken = (note: string): SiteAudit => ({ state: "broken", note, findings: [note], need: 60 });
 const unknown = (note: string): SiteAudit => ({ state: "unknown", note, findings: [], need: null });
 
-export async function auditWebsite(b: { website: string | null; socials: string[]; contractor?: boolean }): Promise<SiteAudit> {
+export async function auditWebsite(b: { website: string | null; socials: string[]; contractor?: boolean; websiteKnown?: boolean }): Promise<SiteAudit> {
   if (!b.website) {
+    if (b.websiteKnown === false) return unknown("Website not looked up yet");
     return b.socials.length
       ? { state: "social_only", note: "Only a social media page, no website listed", findings: [], need: 55 }
       : { state: "none", note: "No website listed", findings: [], need: 60 };

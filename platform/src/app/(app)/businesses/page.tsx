@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNotNull, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import Link from "next/link";
 import { BusinessList, CheckWebsites } from "@/components/business-list";
 import { isUuid, STAGE_LABEL } from "@/lib/data";
@@ -10,7 +10,7 @@ export const metadata = { title: "Businesses" };
 
 const PAGE = 50;
 const CHECK = 100;
-type Query = { search?: string; stage?: string; q?: string; site?: string; reach?: string; page?: string };
+type Query = { search?: string; stage?: string; q?: string; site?: string; reach?: string; license?: string; page?: string };
 
 export default async function Businesses({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
@@ -25,15 +25,16 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
     search ? eq(b.searchId, search) : undefined,
     stage ? eq(b.stage, stage) : sql`${b.stage} <> 'not_a_fit'`,
     query.q?.trim() ? or(ilike(b.name, like), ilike(b.category, like), ilike(b.city, like)) : undefined,
-    query.site === "none" ? isNull(b.website) : query.site === "bad" ? sql`(${b.audit}->>'need')::int >= 20 and ${b.website} is not null` : query.site === "unknown" ? sql`${b.audit}->>'state' = 'unknown'` : undefined,
+    query.site === "none" ? and(isNull(b.website), b.websiteKnown) : query.site === "look" ? and(isNull(b.website), not(b.websiteKnown)) : query.site === "bad" ? sql`(${b.audit}->>'need')::int >= 20 and ${b.website} is not null` : query.site === "unknown" ? sql`${b.audit}->>'state' = 'unknown'` : undefined,
     query.reach === "email" ? isNotNull(b.email) : query.reach === "phone" ? isNotNull(b.phone) : undefined,
+    query.license === "yes" ? sql`${b.licenseNo} <> ''` : undefined,
   ];
   const filter = and(...where);
   const [rows, [total], unchecked, [left], [area]] = await Promise.all([
     db.select().from(b).where(filter).orderBy(sql`${b.score} desc nulls last`, desc(b.confidence), asc(b.name)).limit(PAGE).offset((page - 1) * PAGE),
     db.select({ n: count() }).from(b).where(filter),
-    db.select({ id: b.id }).from(b).where(and(filter, isNull(b.auditedAt))).orderBy(sql`${b.website} is not null`, desc(b.confidence)).limit(CHECK),
-    db.select({ n: count() }).from(b).where(and(filter, isNull(b.auditedAt))),
+    db.select({ id: b.id }).from(b).where(and(filter, isNull(b.auditedAt), or(b.websiteKnown, isNotNull(b.website)))).orderBy(sql`${b.website} is not null`, desc(b.confidence)).limit(CHECK),
+    db.select({ n: count() }).from(b).where(and(filter, isNull(b.auditedAt), or(b.websiteKnown, isNotNull(b.website)))),
     search ? db.select().from(schema.searches).where(eq(schema.searches.id, search)) : Promise.resolve([]),
   ]);
   const pages = Math.max(1, Math.ceil(total.n / PAGE));
@@ -56,8 +57,9 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
         {search && <input type="hidden" name="search" value={search} />}
         <label className="min-w-48 flex-1"><span className="label">Search</span><input name="q" className="field" defaultValue={query.q} placeholder="Name, type or city" /></label>
         <Select name="stage" label="Stage" value={query.stage} options={[["", "All but Not a fit"], ...STAGES.map((s) => [s, STAGE_LABEL[s]] as [string, string])]} />
-        <Select name="site" label="Website" value={query.site} options={[["", "Any"], ["none", "None listed"], ["bad", "Has clear problems"], ["unknown", "Needs checking by hand"]]} />
+        <Select name="site" label="Website" value={query.site} options={[["", "Any"], ["none", "None listed"], ["look", "Not looked up yet"], ["bad", "Has clear problems"], ["unknown", "Needs checking by hand"]]} />
         <Select name="reach" label="Contact" value={query.reach} options={[["", "Any"], ["email", "Has email"], ["phone", "Has phone"]]} />
+        <Select name="license" label="License" value={query.license} options={[["", "Any"], ["yes", "Licensed contractor"]]} />
         <button className="btn btn-quiet">Apply</button>
       </form>
       <div className="mt-5 space-y-4">
@@ -66,7 +68,7 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
           <BusinessList
             rows={rows.map((r) => ({
               id: r.id, name: r.name, category: r.category, place: r.city ?? "", stage: r.stage, stageLabel: STAGE_LABEL[r.stage], score: r.score,
-              note: r.audit?.note ?? null, website: r.website, host: hostOf(r.website), hasPhone: !!r.phone, hasEmail: !!r.email, doNotContact: r.doNotContact, sample: r.sample,
+              note: r.audit?.note ?? null, website: r.website, websiteKnown: r.websiteKnown, host: hostOf(r.website), hasPhone: !!r.phone, hasEmail: !!r.email, doNotContact: r.doNotContact, sample: r.sample,
             }))}
           />
         ) : (

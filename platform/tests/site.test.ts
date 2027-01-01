@@ -52,7 +52,7 @@ describe("rendering", () => {
   it("escapes everything and drops unsafe links and images", () => {
     const sections = SECTION_TYPES.map((t) => ({ ...emptySection(t, t), kicker: evil, heading: evil, body: evil, image: `https://x.example/${evil}`, buttonLabel: evil, buttonHref: "javascript:alert(1)", items: [{ title: evil, text: evil, meta: evil, image: evil }] }));
     for (const layout of ["default", "alt"] as const) {
-      const doc: SiteDoc = { ...starter(), businessName: evil, metaTitle: evil, metaDescription: evil, logo: evil, socials: ["javascript:alert(1)", `https://x.example/${evil}`], contact: { phone: evil, email: evil, address: evil, hours: [{ days: evil, time: evil }] }, sections: sections.map((s) => ({ ...s, layout })) };
+      const doc: SiteDoc = { ...starter(), businessName: evil, metaTitle: evil, metaDescription: evil, logo: evil, socials: ["javascript:alert(1)", `https://x.example/${evil}`], contact: { phone: evil, email: evil, address: evil, license: evil, hours: [{ days: evil, time: evil }] }, sections: sections.map((s) => ({ ...s, layout })) };
       const html = renderSite(doc);
       expect(html).not.toContain("<script");
       expect(html).not.toContain("javascript:");

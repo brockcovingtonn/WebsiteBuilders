@@ -59,7 +59,7 @@ export function CreateStarter({ id, hasWebsite, aiReady, first, trade: usual, tr
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-soft">{hasWebsite ? "Reads their current website, copies the useful text, photos, logo and colors, and lays out a new version." : "They have no website, so this starts from their listing and anything you paste below."}</p>
+      <p className="text-sm text-soft">{hasWebsite ? "Reads their current website, copies the useful text, photos, logo and colors, and lays out a new version." : "There's no website on file, so this starts from their listing and anything you paste below."}</p>
       <label className="block"><span className="label">Design for</span>
         <select className="field" value={trade} onChange={(e) => setTrade(e.target.value)}>{trades.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       </label>

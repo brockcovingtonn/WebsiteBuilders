@@ -218,7 +218,7 @@ export function siteBody(doc: SiteDoc) {
     .map((s) => `<a href="#${attr(s.id)}">${NAV_LABEL[s.type]}</a>`)
     .join("")}</nav>${phone ? button("Call", telHref(phone), "s") : ""}</div></header><main>${sections}</main><footer class="foot"><div class="w"><span>${esc(doc.businessName)}</span>${
     doc.contact.address ? `<span>${esc(doc.contact.address)}</span>` : ""
-  }${socials.map((h) => `<a href="${attr(h)}" target="_blank" rel="noopener">${esc(hostOf(h).split(".")[0].replace(/^./, (c) => c.toUpperCase()))}</a>`).join("")}</div></footer>`;
+  }${doc.contact.license ? `<span>CA License #${esc(doc.contact.license)}</span>` : ""}${socials.map((h) => `<a href="${attr(h)}" target="_blank" rel="noopener">${esc(hostOf(h).split(".")[0].replace(/^./, (c) => c.toUpperCase()))}</a>`).join("")}</div></footer>`;
 }
 
 /** Runs only inside the builder's sandboxed preview frame. */

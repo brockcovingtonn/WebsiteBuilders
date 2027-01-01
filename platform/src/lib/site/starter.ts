@@ -1,12 +1,13 @@
 import type { Business } from "@/lib/db/schema";
 import { cleanUrl } from "@/lib/discovery/directory";
+import { CONTRACTOR } from "@/lib/discovery/licenses";
 import type { PageContent } from "./read-page";
 import { tradeFor, type Trade } from "./trades";
 import { emptyItem, emptySection, type Item, type Section, type SiteDoc } from "./doc";
 
 export type StarterPhoto = { src: string; alt: string };
 export type StarterInput = {
-  business: Pick<Business, "name" | "category" | "phone" | "email" | "address" | "city" | "region" | "postcode" | "socials">;
+  business: Pick<Business, "name" | "category" | "phone" | "email" | "address" | "city" | "region" | "postcode" | "socials"> & { licenseNo?: string | null };
   pages: PageContent[];
   extra: string;
   logo: string;
@@ -21,6 +22,7 @@ export function contactFrom({ business: b, pages }: StarterInput): SiteDoc["cont
     phone: (b.phone ?? first((p) => p.phones[0]) ?? "").slice(0, 60),
     email: (first((p) => p.emails[0]) ?? b.email ?? "").slice(0, 200),
     address: ((b.address && listed) || first((p) => p.address) || listed).slice(0, 300),
+    license: b.licenseNo ?? "",
     hours: (first((p) => p.hours) ?? []).slice(0, 14),
   };
 }
@@ -116,6 +118,8 @@ export function buildStarter(input: StarterInput): SiteDoc {
   ];
 
   if (!contact.hours.length) toConfirm.push("Opening hours");
+  if (contact.license) toConfirm.push(`That contractor license #${contact.license} is theirs. It's shown at the bottom of the page`);
+  else if (b.region === "CA" && CONTRACTOR.test(b.category ?? "")) toConfirm.push("Their contractor license number. California requires licensed contractors to show it in advertising");
   if (!contact.phone) toConfirm.push("Phone number");
   if (!contact.email) toConfirm.push("Email address for customers");
   if (!photos.length) toConfirm.push("Photos of their work, place or team");

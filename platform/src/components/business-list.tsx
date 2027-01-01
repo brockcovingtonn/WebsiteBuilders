@@ -7,7 +7,7 @@ import type { Stage } from "@/lib/db/schema";
 import { post } from "@/lib/client";
 import { mapLimit } from "@/lib/util";
 
-export type BusinessRow = { id: string; name: string; category: string | null; place: string; stage: Stage; stageLabel: string; score: number | null; note: string | null; website: string | null; host: string; hasPhone: boolean; hasEmail: boolean; doNotContact: boolean; sample: boolean };
+export type BusinessRow = { id: string; name: string; category: string | null; place: string; stage: Stage; stageLabel: string; score: number | null; note: string | null; website: string | null; websiteKnown: boolean; host: string; hasPhone: boolean; hasEmail: boolean; doNotContact: boolean; sample: boolean };
 
 export function CheckWebsites({ ids, remaining }: { ids: string[]; remaining: number }) {
   const router = useRouter();
@@ -78,7 +78,7 @@ export function BusinessList({ rows }: { rows: BusinessRow[] }) {
           <div className="col-start-2 min-w-0 text-sm lg:col-start-3">
             <p className="truncate">{b.doNotContact ? "Do not contact" : (b.note ?? "Not checked yet")}</p>
             <p className="truncate text-soft">
-              {b.website ? <a className="hover:underline" href={b.website} target="_blank" rel="noreferrer">{b.host}</a> : "No website"}
+              {b.website ? <a className="hover:underline" href={b.website} target="_blank" rel="noreferrer">{b.host}</a> : b.websiteKnown ? "No website" : "Look for a website"}
               {" · "}{b.hasPhone && b.hasEmail ? "Phone and email" : b.hasPhone ? "Phone only" : b.hasEmail ? "Email only" : "No phone or email"}
             </p>
           </div>

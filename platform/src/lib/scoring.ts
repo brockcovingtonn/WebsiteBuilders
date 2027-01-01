@@ -56,14 +56,15 @@ export function judgePage(p: PageFacts, ctx: { https: boolean; ms: number; year:
  * to 40 for how reachable and established they look. Null until the website
  * has been checked, so an unchecked business is never ranked on a guess.
  */
-export function scoreBusiness(b: { phone: string | null; email: string | null; confidence: number | null; attribution: string | null; address: string | null; audit: SiteAudit | null }) {
+export function scoreBusiness(b: { phone: string | null; email: string | null; confidence: number | null; attribution: string | null; address: string | null; licenseNo?: string | null; audit: SiteAudit | null }) {
   if (!b.audit || b.audit.need === null) return { score: null, reasons: [] as ScoreReason[] };
   const reasons: ScoreReason[] = [];
   const add = (hit: boolean, points: number, text: string) => hit && reasons.push({ points, text });
   add(b.audit.need > 0, b.audit.need, b.audit.note);
   add(!!b.phone, 12, "Has a phone number");
   add(!!b.email, 8, "Has an email address");
-  add((b.confidence ?? 0) >= 0.8, 10, "Strong evidence it's in business");
+  const sure = (b.confidence ?? 0) >= 0.8;
+  add(sure || !!b.licenseNo, 10, sure ? "Strong evidence it's in business" : "Has a state contractor license");
   add(!!b.address, 5, "Has a street address");
   add((b.attribution ?? "").split(", ").filter((s) => s && !s.startsWith("Overture")).length > 1, 5, "Listed in more than one directory");
   return { score: Math.min(100, reasons.reduce((n, r) => n + r.points, 0)), reasons };

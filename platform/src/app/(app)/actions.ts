@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/app/auth-actions";
+import { auditWebsite } from "@/lib/audit";
 import { hashSecret, hashToken, newToken, requireUser } from "@/lib/auth";
 import { advanceStage, baseUrl, getBusiness, getSettings, getSite, isUuid, logActivity, SETTINGS, STAGE_LABEL, today } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
@@ -41,6 +42,7 @@ const details = z.object({
   phone: text(40),
   email: text(200),
   website: text(500),
+  licenseNo: z.string().trim().max(20).transform((v) => v.replace(/\D/g, "")).optional(),
   address: text(300),
   city: text(100),
   region: text(40),
@@ -62,7 +64,10 @@ export async function saveDetails(id: string, _: FormState, form: FormData): Pro
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const website = cleanUrl(parsed.data.website);
   if (parsed.data.website && !website) return { error: "Enter a full website address, like example.com" };
-  const next = { ...parsed.data, website };
+  const typed = parsed.data.licenseNo;
+  // Clearing a license is remembered, so matching doesn't put it back.
+  const licenseNo = typed === undefined ? b.licenseNo : typed || (b.licenseNo === null ? null : "");
+  const next = { ...parsed.data, website, licenseNo, websiteKnown: b.websiteKnown || !!website };
   // A different website makes the old check meaningless.
   const audit = website === b.website ? b.audit : null;
   const { score, reasons } = scoreBusiness({ ...b, ...next, audit });
@@ -81,6 +86,17 @@ export async function addBusiness(_: FormState, form: FormData): Promise<FormSta
   const [b] = await (await getDb()).insert(schema.businesses).values({ origin: "manual", name, website, phone: String(form.get("phone") ?? "").trim().slice(0, 40) || null, stage: "good_fit" }).returning();
   refresh();
   redirect(`/businesses/${b.id}`);
+}
+
+/** For businesses from the license list, once someone has searched and found nothing. */
+export async function confirmNoWebsite(id: string) {
+  await requireUser();
+  const b = await getBusiness(id);
+  if (!b || b.website) return;
+  const audit = await auditWebsite({ ...b, websiteKnown: true });
+  const { score, reasons } = scoreBusiness({ ...b, audit });
+  await (await getDb()).update(schema.businesses).set({ websiteKnown: true, audit, score, scoreReasons: reasons, auditedAt: new Date(), updatedAt: new Date() }).where(eq(schema.businesses.id, id));
+  refresh();
 }
 
 export async function deleteBusiness(id: string) {

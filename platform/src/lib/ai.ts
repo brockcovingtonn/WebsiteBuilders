@@ -162,7 +162,7 @@ export async function draftEmail(opts: { business: Business; audit: SiteAudit | 
     schema: z.object({ subject: z.string().max(200), body: z.string().max(4000) }),
     system: `You write first-contact emails from a two-person local web studio to small business owners. Under 120 words, plain text, no Markdown. Sound like a neighbor who actually looked at their business, not a marketer. Mention one or two concrete observations from the findings, gently and accurately. Ask one easy question. Be honest that this is an offer of paid services. The subject must describe the email truthfully; no fake "Re:", urgency or flattery. Never invent facts, clients or results. ${opts.hasSample ? 'A sample site is ready: offer it and put [LINK] on its own line where the link goes.' : "No sample exists yet; offer to make a free one."} End with the sender's name and company. Don't add an address or unsubscribe line; the app adds them.`,
     prompt: `<business>${describe(b)}</business><contact_name>${b.contactName ?? "unknown"}</contact_name>
-<findings>${JSON.stringify({ summary: audit?.note, details: audit?.findings, website: b.website })}</findings>
+<findings>${JSON.stringify({ summary: audit?.note, details: audit?.findings, website: b.website ?? (b.websiteKnown ? "none found" : "not looked up, so don't say they have none") })}</findings>
 <our_notes>${opts.notes.join("\n").slice(0, 4000)}</our_notes>
 <sender>${opts.sender}, ${opts.company}</sender>`,
   });

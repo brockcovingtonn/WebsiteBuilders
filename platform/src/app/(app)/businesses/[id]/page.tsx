@@ -4,16 +4,18 @@ import { notFound } from "next/navigation";
 import { ActionButton, CopyField, FollowUp, NoteForm, SaveForm, StagePicker } from "@/components/bits";
 import { CheckOne, CreateStarter, Outreach, ShareForm } from "@/components/business-tools";
 import { aiReady } from "@/lib/ai";
-import { baseUrl, getBusiness, STAGE_LABEL } from "@/lib/data";
-import { ago, day } from "@/lib/dates";
+import { baseUrl, getBusiness, STAGE_LABEL, today } from "@/lib/data";
+import { ago, day, dayOf } from "@/lib/dates";
 import { getDb, schema } from "@/lib/db";
+import { getContractor, listState } from "@/lib/discovery/contractors";
+import { classLabel, isCurrent } from "@/lib/discovery/licenses";
 import { priceLine, totals } from "@/lib/proposal";
 import { getPackages, proposalUrl } from "@/lib/proposals";
 import { TRADES, tradeFor } from "@/lib/site/trades";
-import { STAGES, type Business } from "@/lib/db/schema";
+import { STAGES, type Business, type Contractor } from "@/lib/db/schema";
 import { formatPhone, hostOf } from "@/lib/util";
 import { createProposal } from "../../proposal-actions";
-import { addNote, deleteBusiness, deleteNote, revokeShare, saveDetails, setDoNotContact, setFollowUp, setStage } from "../../actions";
+import { addNote, confirmNoWebsite, deleteBusiness, deleteNote, revokeShare, saveDetails, setDoNotContact, setFollowUp, setStage } from "../../actions";
 
 const PROPOSAL_LABEL = { draft: "Draft", sent: "Sent", accepted: "Accepted", declined: "Said no", withdrawn: "Replaced" } as const;
 
@@ -26,12 +28,14 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   if (!b) notFound();
   const db = await getDb();
   const { activities, users, sites, shares } = schema;
-  const [log, siteRows, shareRows, offers, packages] = await Promise.all([
+  const [log, siteRows, shareRows, offers, packages, license, list] = await Promise.all([
     db.select({ a: activities, who: users.name }).from(activities).leftJoin(users, eq(users.id, activities.userId)).where(eq(activities.businessId, b.id)).orderBy(desc(activities.createdAt)).limit(200),
     db.select({ id: sites.id, name: sites.name, updatedAt: sites.updatedAt }).from(sites).where(eq(sites.businessId, b.id)).orderBy(desc(sites.createdAt)),
     db.select({ s: shares }).from(shares).innerJoin(sites, eq(sites.id, shares.siteId)).where(eq(sites.businessId, b.id)).orderBy(desc(shares.createdAt)),
     db.select().from(schema.proposals).where(eq(schema.proposals.businessId, b.id)).orderBy(desc(schema.proposals.createdAt)),
     getPackages(),
+    getContractor(b.licenseNo),
+    listState(),
   ]);
   const now = new Date();
   const live = shareRows.map((r) => r.s).filter((s) => !s.revokedAt && s.expiresAt > now);
@@ -56,8 +60,9 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="space-y-8">
           <section>
-            <div className="flex items-center justify-between"><h2>Is it a good candidate?</h2><CheckOne id={b.id} checked={!!b.audit} /></div>
+            <div className="flex items-center justify-between"><h2>Is it a good candidate?</h2>{(b.website || b.websiteKnown) && <CheckOne id={b.id} checked={!!b.audit} />}</div>
             <Fit b={b} />
+            {b.licenseNo && <License no={b.licenseNo} c={license} loaded={list.kept > 0} sample={b.sample} />}
             <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {b.website && <a className="link" href={b.website} target="_blank" rel="noreferrer">Open {hostOf(b.website)}</a>}
               <a className="link" href={`https://www.google.com/maps/search/?api=1&query=${lookup}`} target="_blank" rel="noreferrer">See on Google Maps</a>
@@ -145,6 +150,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
                 <Input n="email" l="Email" v={b.email} />
                 <Input n="website" l="Website" v={b.website} wide />
                 <Input n="category" l="Type of business" v={b.category} />
+                <Input n="licenseNo" l="Contractor license number" v={b.licenseNo} />
                 <Input n="address" l="Street address" v={b.address} />
                 <Input n="city" l="City" v={b.city} />
                 <div className="grid grid-cols-2 gap-3"><Input n="region" l="State" v={b.region} /><Input n="postcode" l="ZIP" v={b.postcode} /></div>
@@ -159,6 +165,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
               {!b.doNotContact && <ActionButton className="btn btn-danger" confirm="Click again to confirm" run={setDoNotContact.bind(null, b.id, true)}>Mark do not contact</ActionButton>}
               <ActionButton className="btn btn-danger" confirm="Click again to delete everything" run={deleteBusiness.bind(null, b.id)}>Delete business</ActionButton>
             </div>
+            {b.origin === "license" && <p className="mt-3 text-sm text-soft">Listing data: California Contractors State License Board.</p>}
             {b.origin === "directory" && <p className="mt-3 text-sm text-soft">Listing data: Overture Maps Foundation ({b.attribution}).</p>}
           </section>
         </div>
@@ -167,7 +174,40 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   );
 }
 
+function License({ no, c, loaded, sample }: { no: string; c: Contractor | null; loaded: boolean; sample: boolean }) {
+  const current = c && isCurrent(c, today());
+  const facts: [string, string | null | undefined][] = c ? [
+    ["Trades", [...new Set(c.classes.map(classLabel))].join(", ")],
+    ["Licensed since", c.issuedOn?.slice(0, 4)],
+    ["Expires", c.expiresOn && dayOf(c.expiresOn)],
+    ["Set up as", c.entity],
+    ["Workers' comp", c.workersComp && (/exempt/i.test(c.workersComp) ? "Exempt, usually because there are no employees" : c.workersComp)],
+    ["Also known as", c.otherNames.join(", ")],
+    ["Mail goes to", [c.mailingAddress, c.city, c.postcode].filter(Boolean).join(", ")],
+  ] : [];
+  return (
+    <div className="panel mt-3 p-4">
+      <p className="flex flex-wrap justify-between gap-x-4"><span className="font-medium">Contractor license #{no}</span>{c && <span className={`text-sm ${current ? "font-semibold text-leaf" : "text-rust"}`}>{current ? "Current" : /^(clear|active)$/i.test(c.status) ? "Expired" : `Not active: ${c.status}`}</span>}</p>
+      {c ? (
+        <>
+          <dl className="mt-2 grid grid-cols-[7.5rem_1fr] gap-x-3 gap-y-1 text-sm">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-soft">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>
+          <p className="mt-2 text-sm text-soft">The mailing address may be a home, so it stays off their sample site.</p>
+        </>
+      ) : loaded && !sample && <p className="mt-1 text-sm text-soft">Not on the state list you loaded. Check it before you rely on it.</p>}
+      {!sample && <a className="link mt-2 inline-block text-sm" href={`https://www.cslb.ca.gov/OnlineServices/CheckLicenseII/LicenseDetail.aspx?LicNum=${encodeURIComponent(no)}`} target="_blank" rel="noreferrer">Check it with the state</a>}
+    </div>
+  );
+}
+
 function Fit({ b }: { b: Business }) {
+  if (!b.website && !b.websiteKnown) {
+    return (
+      <div className="panel mt-2 space-y-3 p-4">
+        <p><span className="font-medium">Do they have a website?</span> The state&apos;s list doesn&apos;t say, and no directory listing matched. Search the web, then save the address under Details, or tell us there isn&apos;t one.</p>
+        <ActionButton run={confirmNoWebsite.bind(null, b.id)}>They have no website</ActionButton>
+      </div>
+    );
+  }
   if (!b.audit) return <p className="mt-2 text-soft">{b.website ? "Their website hasn't been checked yet." : "No website listed. Run the check to score them."}</p>;
   return (
     <div className="panel mt-2 p-4">
