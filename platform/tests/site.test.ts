@@ -71,7 +71,7 @@ describe("rendering", () => {
       expect(contrast(c, textOn(c))).toBeGreaterThanOrEqual(4.2);
       expect(contrast(inkOf(c), "#ffffff")).toBeGreaterThanOrEqual(4.5);
     }
-    expect(STYLES).toHaveLength(5);
+    expect(STYLES).toHaveLength(7);
   });
 });
 

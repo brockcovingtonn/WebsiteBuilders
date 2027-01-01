@@ -2,14 +2,17 @@
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/auth-actions";
 
-export function ShareView({ token, business, company, feedback }: { token: string; business: string; company: string; feedback: (s: FormState, f: FormData) => Promise<FormState> }) {
+export function ShareView({ token, business, company, proposal, feedback }: { token: string; proposal: string | null; business: string; company: string; feedback: (s: FormState, f: FormData) => Promise<FormState> }) {
   const [open, setOpen] = useState(false);
   const [state, run, busy] = useActionState(feedback, null);
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex items-center justify-between gap-4 bg-ink px-4 py-2 text-white">
         <p className="min-w-0 truncate text-sm">A sample website for {business}, made by {company}</p>
-        <button className="btn btn-quiet btn-sm shrink-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Tell us what you think"}</button>
+        <div className="flex shrink-0 gap-2">
+          {proposal && <a className="btn btn-sm" href={proposal}>See the price</a>}
+          <button className="btn btn-quiet btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Give feedback"}</button>
+        </div>
       </header>
       {open && (
         <form action={run} className="border-b border-line bg-white p-4">

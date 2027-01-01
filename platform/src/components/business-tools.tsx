@@ -40,9 +40,10 @@ export function useSeconds(running: boolean) {
   return s;
 }
 
-export function CreateStarter({ id, hasWebsite, aiReady, first }: { id: string; hasWebsite: boolean; aiReady: boolean; first: boolean }) {
+export function CreateStarter({ id, hasWebsite, aiReady, first, trade: usual, trades }: { id: string; trade: string; trades: string[][]; hasWebsite: boolean; aiReady: boolean; first: boolean }) {
   const router = useRouter();
   const [extra, setExtra] = useState("");
+  const [trade, setTrade] = useState(usual);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const seconds = useSeconds(busy);
@@ -50,7 +51,7 @@ export function CreateStarter({ id, hasWebsite, aiReady, first }: { id: string; 
   async function run() {
     setBusy(true);
     setError("");
-    const res = await post<{ siteId: string; note: string | null }>(`/api/businesses/${id}/starter`, { extra, useAi: aiReady });
+    const res = await post<{ siteId: string; note: string | null }>(`/api/businesses/${id}/starter`, { extra, useAi: aiReady, trade });
     if (res.ok) return router.push(`/builder/${res.siteId}${res.note ? `?note=${encodeURIComponent(res.note)}` : ""}`);
     setBusy(false);
     setError(res.error);
@@ -59,12 +60,15 @@ export function CreateStarter({ id, hasWebsite, aiReady, first }: { id: string; 
   return (
     <div className="space-y-3">
       <p className="text-sm text-soft">{hasWebsite ? "Reads their current website, copies the useful text, photos, logo and colors, and lays out a new version." : "They have no website, so this starts from their listing and anything you paste below."}</p>
+      <label className="block"><span className="label">Design for</span>
+        <select className="field" value={trade} onChange={(e) => setTrade(e.target.value)}>{trades.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+      </label>
       <details open={first && !hasWebsite}>
         <summary className="text-sm font-medium">Add what you know about them</summary>
         <label className="sr-only" htmlFor="extra">What you know about them</label>
         <textarea id="extra" rows={5} className="field mt-2" value={extra} maxLength={20000} onChange={(e) => setExtra(e.target.value)} placeholder="Paste text from their Facebook page, menu or price list, or your own notes" />
       </details>
-      {!aiReady && <p className="note">AI is off, so this makes a plain arrangement of their own words. Add an Anthropic API key to have it written and designed for them.</p>}
+      {!aiReady && <p className="note">AI is off, so this uses their own words where it can and typical wording for the trade where it can't. The builder lists what to confirm.</p>}
       {error && <p role="alert" className="error">{error}</p>}
       <button className="btn" disabled={busy} onClick={run}>{busy ? `Building the sample… ${seconds}s` : first ? "Create sample site" : "Create another version"}</button>
     </div>

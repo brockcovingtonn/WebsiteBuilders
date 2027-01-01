@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { SiteAudit, ScoreReason } from "@/lib/scoring";
+import type { ProposalItem } from "@/lib/proposal";
 import type { SiteDoc } from "@/lib/site/doc";
 
 /**
@@ -123,8 +124,12 @@ export const businesses = app.table(
     monthlyFee: integer("monthly_fee"),
     renewalDate: date("renewal_date"),
     followUpOn: date("follow_up_on"),
+    /** What to do on that day. */
+    followUpNote: text("follow_up_note"),
     doNotContact: boolean("do_not_contact").notNull().default(false),
     optOutToken: text("opt_out_token").unique(),
+    /** Made-up practice records, removable in one go. */
+    sample: boolean("sample").notNull().default(false),
 
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -145,7 +150,7 @@ export const activities = app.table(
       .references(() => businesses.id, { onDelete: "cascade" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     kind: text("kind")
-      .$type<"note" | "stage" | "outreach" | "share" | "feedback" | "site" | "inquiry" | "optout">()
+      .$type<"note" | "stage" | "outreach" | "share" | "feedback" | "site" | "inquiry" | "optout" | "proposal" | "done">()
       .notNull(),
     body: text("body").notNull(),
     createdAt: createdAt(),
@@ -187,6 +192,7 @@ export const inquiries = app.table(
     source: text("source"),
     page: text("page"),
     status: text("status").$type<"new" | "handled" | "spam">().notNull().default("new"),
+    sample: boolean("sample").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("inquiries_status").on(t.status, t.createdAt)],
@@ -252,6 +258,35 @@ export const shares = app.table(
   (t) => [index("shares_site").on(t.siteId)],
 );
 
+export const proposals = app.table(
+  "proposals",
+  {
+    id: id(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    status: text("status").$type<ProposalStatus>().notNull().default("draft"),
+    title: text("title").notNull(),
+    intro: text("intro").notNull().default(""),
+    items: jsonb("items").$type<ProposalItem[]>().notNull(),
+    terms: text("terms").notNull().default(""),
+    /** Last day it can be accepted. */
+    validUntil: date("valid_until").notNull(),
+    /** Bumped on every change, so a client can only accept the version they read. */
+    revision: integer("revision").notNull().default(1),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    views: integer("views").notNull().default(0),
+    lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+    answeredBy: text("answered_by"),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("proposals_business").on(t.businessId, t.createdAt)],
+);
+
+export type ProposalStatus = "draft" | "sent" | "accepted" | "declined" | "withdrawn";
+
 export const STAGES = [
   "found",
   "good_fit",
@@ -269,3 +304,4 @@ export type Site = typeof sites.$inferSelect;
 export type Share = typeof shares.$inferSelect;
 export type Inquiry = typeof inquiries.$inferSelect;
 export type Outreach = typeof outreach.$inferSelect;
+export type Proposal = typeof proposals.$inferSelect;

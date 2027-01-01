@@ -30,3 +30,10 @@ export function mix(a: string, b: string, amount: number) {
   const [x, y] = [toRgb(a), toRgb(b)];
   return toHex(x.map((v, i) => v * amount + y[i] * (1 - amount)) as Rgb);
 }
+
+/** Lightens a colour just enough to stand out on a dark page. */
+export function glowOf(hex: string, bg: string, min: number) {
+  let c = hex;
+  for (let i = 0; i < 30 && contrast(c, bg) < min; i++) c = mix(c, "#ffffff", 0.9);
+  return c;
+}

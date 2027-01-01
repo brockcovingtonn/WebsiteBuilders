@@ -1,6 +1,7 @@
 import type { Business } from "@/lib/db/schema";
 import { cleanUrl } from "@/lib/discovery/directory";
 import type { PageContent } from "./read-page";
+import { tradeFor, type Trade } from "./trades";
 import { emptyItem, emptySection, type Item, type Section, type SiteDoc } from "./doc";
 
 export type StarterPhoto = { src: string; alt: string };
@@ -10,25 +11,7 @@ export type StarterInput = {
   extra: string;
   logo: string;
   photos: StarterPhoto[];
-};
-
-/** Look that usually suits a type of business. The team can change it in one click. */
-export function lookFor(category: string | null): SiteDoc["theme"] {
-  const c = (category ?? "").toLowerCase();
-  const pick = (style: SiteDoc["theme"]["style"], primary: string, accent: string) => ({ style, primary, accent });
-  if (/restaurant|caf|coffee|bakery|bar\b|pizz|food|eatery|diner|grill|taco|brew|wine|deli/.test(c)) return pick("table", "#8a2f1d", "#d99a2b");
-  if (/salon|spa|beauty|nail|massage|barber|yoga|wellness|dent|clinic|medical|therap|doctor|health|chiro|skin|hair|vet/.test(c)) return pick("calm", "#2f6660", "#d7886b");
-  if (/law|legal|attorney|account|tax|insur|financ|real estate|consult|notary|advis/.test(c)) return pick("ledger", "#1f3a5f", "#b08a3e");
-  if (/store|shop|boutique|florist|flower|gift|gym|fitness|studio|dance|pet|event|toy|book/.test(c)) return pick("market", "#264b3b", "#f0b429");
-  return pick("craft", "#c2410c", "#f2b705");
-}
-
-const callToAction = (category: string | null) => {
-  const c = (category ?? "").toLowerCase();
-  if (/restaurant|caf|coffee|bakery|bar\b|pizz|food|eatery|diner|grill/.test(c)) return "Get directions";
-  if (/salon|spa|beauty|nail|massage|barber|dent|clinic|medical|therap|doctor|hair|vet|law|legal|attorney/.test(c)) return "Book an appointment";
-  if (/store|shop|boutique/.test(c)) return "Visit the shop";
-  return "Ask for a quote";
+  trade?: Trade;
 };
 
 export function contactFrom({ business: b, pages }: StarterInput): SiteDoc["contact"] {
@@ -57,34 +40,38 @@ const NOISE = /cookie|privacy|copyright|©|all rights reserved|subscribe|newslet
 const prose = (b: Block) => b.body.filter((l) => l.length > 60 && !NOISE.test(l));
 
 /**
- * Builds a starter without AI by rearranging the business's own words. It only
- * uses text that was found, and lists what's missing for the team to confirm.
+ * Builds a starter without AI by rearranging the business's own words in the
+ * order that suits their trade. Where nothing was found it falls back to what
+ * is typical for the trade, and always lists that for the team to confirm.
  */
 export function buildStarter(input: StarterInput): SiteDoc {
   const { business: b, pages, photos } = input;
   const contact = contactFrom(input);
-  const type = b.category ?? b.name;
-  const look = lookFor(type);
+  const kit = input.trade ?? tradeFor(b.category, b.name);
   const brandColor = pages[0]?.colors[0];
   const all = pages.flatMap(blocks);
   const toConfirm: string[] = [];
   const pictures = [...photos];
   const place = b.city ? ` in ${b.city}` : "";
-
   const contactHref = contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : "#contact";
-  const intro = pages[0]?.description || all.flatMap(prose)[0] || "";
+  const words = (w: [string, string]): Item => ({ ...emptyItem(), title: w[0], text: w[1] });
+
+  const found = pages[0]?.description || all.flatMap(prose)[0] || "";
+  const intro = found || kit.line;
+  if (!found && kit.line) toConfirm.push(`The opening line, "${kit.line}" It's typical for this kind of business, not something they said`);
 
   const hero: Section = {
     ...emptySection("hero", "top"),
-    kicker: b.category ? `${b.category}${place}` : (b.city ?? ""),
-    heading: b.name,
+    layout: kit.cover ? "alt" : "default",
+    kicker: kit.does ? b.name : b.category ? `${b.category}${place}` : (b.city ?? ""),
+    heading: kit.does ? `${kit.does}${place}` : b.name,
     body: intro.slice(0, 260),
     image: pictures.shift()?.src ?? "",
-    buttonLabel: callToAction(type),
+    buttonLabel: kit.button,
     buttonHref: "#contact",
   };
 
-  const aboutBlock = all.find((x) => /about|our story|who we are|welcome|family/i.test(x.heading) && prose(x).length) ?? all.find((x) => prose(x).length && prose(x)[0] !== intro);
+  const aboutBlock = all.find((x) => /about|our story|who we are|welcome|family/i.test(x.heading) && prose(x).length) ?? all.find((x) => prose(x).length && prose(x)[0] !== found);
   const about: Section = {
     ...emptySection("about", "about"),
     heading: aboutBlock?.heading && aboutBlock.heading.length < 90 ? aboutBlock.heading : `About ${b.name}`,
@@ -94,7 +81,7 @@ export function buildStarter(input: StarterInput): SiteDoc {
   if (!about.body) toConfirm.push("How long they've been in business and who runs it, for the About section");
 
   const used = new Set([aboutBlock?.heading, b.name]);
-  const services: Item[] = [];
+  let services: Item[] = [];
   for (const x of all) {
     const text = x.body.filter((l) => l.length > 25 && !NOISE.test(l))[0] ?? "";
     if (!x.heading || x.heading.length > 60 || used.has(x.heading) || NOISE.test(x.heading) || /contact|hours|location|testimonial|review|follow|welcome|about/i.test(x.heading) || !text) continue;
@@ -102,21 +89,31 @@ export function buildStarter(input: StarterInput): SiteDoc {
     services.push({ ...emptyItem(), title: x.heading, text: text.slice(0, 240) });
     if (services.length === 6) break;
   }
-  const serviceSection: Section = { ...emptySection("services", "services"), heading: "What we do", items: services, layout: services.length > 3 ? "alt" : "default" };
-  if (!services.length) toConfirm.push("The services they offer; none could be read from what's online");
+  if (!services.length && kit.services.length) {
+    services = kit.services.map(words);
+    toConfirm.push(`Which of these they really offer: ${kit.services.map((w) => w[0]).join(", ")}. They're typical for the trade, so remove the rest before sharing`);
+  } else if (!services.length) toConfirm.push("What they offer; none could be read from what's online");
 
-  const sections: Section[] = [hero];
-  if (services.length) sections.push(serviceSection);
-  if (about.body || about.image) sections.push(about);
-  if (pictures.length >= 2) sections.push({ ...emptySection("gallery", "photos"), heading: "Photos", items: pictures.map((p) => ({ ...emptyItem(), image: p.src })) });
-  sections.push({
-    ...emptySection("cta", "get-in-touch"),
-    heading: contact.phone ? "Call us today" : "Get in touch",
-    body: "Tell us what you need and we'll take it from there.",
-    buttonLabel: contact.phone ? "Call now" : "Contact us",
-    buttonHref: contactHref,
-  });
-  sections.push({ ...emptySection("contact", "contact"), heading: "Contact" });
+  const made: Partial<Record<Section["type"], Section>> = {};
+  if (services.length) made.services = { ...emptySection("services", "services"), heading: kit.servicesHeading, items: services, layout: kit.list || services.length > 4 ? "alt" : "default" };
+  if (kit.steps.length) {
+    made.steps = { ...emptySection("steps", "how-it-works"), heading: "How it works", items: kit.steps.map(words) };
+    toConfirm.push("That \"How it works\" matches the way they work");
+  }
+  if (about.body || about.image) made.about = about;
+  if (pictures.length >= 2) made.gallery = { ...emptySection("gallery", "photos"), heading: "Photos", items: pictures.map((p) => ({ ...emptyItem(), image: p.src })) };
+  // Ready to fill in, and hidden until someone does.
+  if (kit.order.includes("menu")) made.menu = { ...emptySection("menu", "menu"), hidden: true, heading: "Menu", items: [emptyItem(), emptyItem(), emptyItem()] };
+  if (kit.questions.length) made.faq = { ...emptySection("faq", "questions"), hidden: true, heading: "Questions we get asked", items: kit.questions.map((q) => ({ ...emptyItem(), title: q })) };
+  if (made.menu) toConfirm.push("Their menu and prices. A hidden Menu section is ready to fill in");
+  if (made.faq) toConfirm.push("Answers for the hidden Questions section, then show it");
+
+  const sections: Section[] = [
+    hero,
+    ...kit.order.flatMap((t) => made[t] ?? []),
+    { ...emptySection("cta", "get-in-touch"), heading: kit.closing[0], body: kit.closing[1], buttonLabel: contact.phone ? "Call now" : "Contact us", buttonHref: contactHref },
+    { ...emptySection("contact", "contact"), heading: "Contact" },
+  ];
 
   if (!contact.hours.length) toConfirm.push("Opening hours");
   if (!contact.phone) toConfirm.push("Phone number");
@@ -129,7 +126,7 @@ export function buildStarter(input: StarterInput): SiteDoc {
     logo: input.logo,
     metaTitle: [b.name, b.category && `${b.category}${place}`].filter(Boolean).join(" | ").slice(0, 200),
     metaDescription: intro.slice(0, 160),
-    theme: { ...look, primary: brandColor ?? look.primary },
+    theme: { ...kit.theme, primary: brandColor ?? kit.theme.primary },
     contact,
     socials: [...new Set([...b.socials, ...pages.flatMap((p) => p.socials)])].map(cleanUrl).filter((u): u is string => !!u).slice(0, 8),
     sections,

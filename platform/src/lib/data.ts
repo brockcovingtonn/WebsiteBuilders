@@ -7,6 +7,7 @@ import type { Stage } from "./db/schema";
 export const SETTINGS = {
   companyName: "Your Studio",
   postalAddress: "",
+  proposalTerms: "",
 } as const;
 export type Settings = { -readonly [K in keyof typeof SETTINGS]: string };
 

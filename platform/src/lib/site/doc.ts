@@ -5,7 +5,7 @@ import { z } from "zod";
  * Text scraped from other sites and text written by the AI both end up here,
  * and the renderer escapes everything, so neither can inject code into a page.
  */
-export const STYLES = ["craft", "table", "calm", "market", "ledger"] as const;
+export const STYLES = ["craft", "table", "calm", "market", "ledger", "night", "porch"] as const;
 export const SECTION_TYPES = ["hero", "about", "services", "steps", "gallery", "menu", "reviews", "faq", "cta", "contact"] as const;
 
 export const STYLE_INFO: Record<(typeof STYLES)[number], { label: string; hint: string }> = {
@@ -14,6 +14,8 @@ export const STYLE_INFO: Record<(typeof STYLES)[number], { label: string; hint: 
   calm: { label: "Calm", hint: "Beauty and health: quiet, rounded, airy" },
   market: { label: "Market", hint: "Shops and studios: lively, large type" },
   ledger: { label: "Ledger", hint: "Offices: composed, editorial, precise" },
+  night: { label: "Night", hint: "Garages, gyms and barbers: dark page, tall type" },
+  porch: { label: "Porch", hint: "Gardens, cleaning and pets: friendly slab type" },
 };
 
 export const SECTION_INFO: Record<(typeof SECTION_TYPES)[number], { label: string; items?: string; alt: string }> = {

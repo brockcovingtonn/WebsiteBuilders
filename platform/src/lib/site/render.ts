@@ -1,5 +1,5 @@
 import { safeHref, safeImage, type Item, type Section, type SiteDoc } from "./doc";
-import { inkOf, mix, textOn } from "./color";
+import { contrast, glowOf, inkOf, mix, textOn } from "./color";
 import { formatPhone, hostOf } from "@/lib/util";
 
 const ENT: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -14,6 +14,8 @@ const FONTS: Record<SiteDoc["theme"]["style"], { head: string; body: string; que
   calm: { head: "'Marcellus'", body: "'Figtree'", query: "family=Marcellus&family=Figtree:wght@400;500;600" },
   market: { head: "'Bricolage Grotesque'", body: "'Figtree'", query: "family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600" },
   ledger: { head: "'Newsreader'", body: "'Public Sans'", query: "family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Public+Sans:wght@400;500;600" },
+  night: { head: "'Big Shoulders Display'", body: "'Archivo'", query: "family=Big+Shoulders+Display:wght@700;800&family=Archivo:wght@400;500;600" },
+  porch: { head: "'Zilla Slab'", body: "'Nunito Sans'", query: "family=Zilla+Slab:wght@600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700" },
 };
 
 export const fontsUrl = (doc: SiteDoc) => `https://fonts.googleapis.com/css2?${FONTS[doc.theme.style].query}&display=swap`;
@@ -44,6 +46,7 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--a);outline-offset:
 .cover>.pic{position:absolute;inset:0;height:100%;max-height:none;border-radius:0;z-index:-2;aspect-ratio:auto}
 .cover::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgb(0 0 0/.82),rgb(0 0 0/.45) 55%,rgb(0 0 0/.25))}
 .cover .k,.cover .lead{color:#fff}
+.facts{border-top:3px solid currentColor;padding-top:1.25rem;display:grid;gap:1.1rem;align-self:end}.facts p{margin:0}.facts .hours td{border-color:color-mix(in srgb,currentColor 22%,transparent)}
 .band{background:var(--band)}
 .grid{display:grid;gap:clamp(1.5rem,3vw,2.5rem);margin-top:clamp(2rem,4vw,3.25rem);grid-template-columns:repeat(auto-fit,minmax(min(100%,16.5rem),1fr))}
 .card h3{margin-bottom:.5rem}.card .pic{aspect-ratio:4/3;margin-bottom:1.1rem}
@@ -73,29 +76,39 @@ dl{margin:0;display:grid;gap:1.5rem}dt{font-weight:600;margin-bottom:.2rem}dd{ma
 
 const STYLE_CSS: Record<SiteDoc["theme"]["style"], string> = {
   craft: `:root{--r:3px;--br:3px;--hw:700;--h1:5.5rem;--h2:3.25rem}h1,h2,.brand,.big{text-transform:uppercase;letter-spacing:.005em;line-height:.98}
-.hero:not(.cover){background:var(--deep);color:#fff}.hero:not(.cover) .lead{color:rgb(255 255 255/.8)}.hero .k{color:var(--as)}.hero .b.o{color:#fff}
+.hero:not(.cover){background:var(--deep);color:#fff}.hero:not(.cover) .lead{color:rgb(255 255 255/.8)}.hero .k{color:var(--as)}.hero .b.o{color:#fff}.hero:not(.cover) .b:not(.o){background:var(--hb);color:var(--hbt)}
 .services .card{border-top:5px solid var(--p);padding-top:1.1rem}h3{text-transform:none;font-size:1.6rem}`,
   table: `:root{--r:4px;--br:99px;--hw:400;--h1:5.25rem;--h2:3.25rem}h1,h2{letter-spacing:-.02em}h3{font-weight:600}.hero .two{align-items:end}.hero .pic{aspect-ratio:4/5}`,
-  calm: `:root{--r:22px;--br:99px;--hw:400;--h1:4.5rem;--h2:2.9rem}.hero:not(.cover){background:var(--band)}section{padding-block:clamp(4rem,9vw,7.5rem)}.services .card{background:var(--band);border-radius:var(--r);padding:1.75rem}.band .card{background:var(--bg)}`,
+  calm: `:root{--r:22px;--br:99px;--hw:400;--h1:4.5rem;--h2:2.9rem}.hero:not(.cover){background:var(--band)}section{padding-block:clamp(4rem,9vw,7.5rem)}.services .card{background:var(--band);border-radius:var(--r);padding:1.75rem}.services.band .card{background:var(--bg)}`,
   market: `:root{--r:12px;--br:10px;--hw:800;--h1:6rem;--h2:3.5rem}h1,h2{letter-spacing:-.035em;line-height:1}h3{font-weight:600}.hero:not(.cover){background:var(--p);color:var(--pt)}.hero:not(.cover) .lead,.hero:not(.cover) .k{color:inherit}.hero:not(.cover) .b:not(.o){background:var(--pt);color:var(--p)}`,
   ledger: `:root{--r:0;--br:0;--hw:400;--h1:4.75rem;--h2:2.75rem}h1,h2{letter-spacing:-.02em}h3{font-weight:500;font-size:1.45rem}.services .grid{gap:0;border-top:1px solid var(--ink)}.services .card{padding:1.5rem 1.5rem 1.5rem 0;border-bottom:1px solid var(--line)}`,
+  night: `:root{--r:2px;--br:2px;--hw:800;--h1:7rem;--h2:4rem;color-scheme:dark}h1,h2,.brand,.big{text-transform:uppercase;line-height:.92}h3{font-size:1.75rem;line-height:1.05}.services .card{border-top:1px solid var(--pi);padding-top:1.1rem}.services .rows h3{color:var(--pi)}`,
+  porch: `:root{--r:18px;--br:12px;--hw:700;--h1:4.9rem;--h2:3.1rem}h1,h2{letter-spacing:-.02em;line-height:1.02}h3{font-size:1.45rem}.hero:not(.cover){background:color-mix(in srgb,var(--a) 26%,#fff)}.services .grid{gap:1rem}.services .card{background:#fff;border:1.5px solid var(--line);border-radius:var(--r);padding:1.5rem}.steps .card::before{display:grid;place-items:center;width:3.25rem;height:3.25rem;border-radius:50%;background:var(--p);color:var(--pt);font-size:1.5rem}`,
 };
 
 export function siteCss(doc: SiteDoc) {
   const { style, primary, accent } = doc.theme;
   const f = FONTS[style];
+  const dark = style === "night";
+  const page = dark ? mix(primary, "#111214", 0.03) : style === "table" || style === "porch" ? mix(primary, "#ffffff", 0.03) : "#ffffff";
+  // A dark brand colour would vanish on a dark page, so it is lightened there.
+  const main = dark ? glowOf(primary, page, 3.2) : primary;
+  const deep = mix(primary, "#0e1114", 0.14);
+  const heroButton = contrast(primary, deep) >= 2.2 ? primary : glowOf(accent, deep, 3);
   const vars: Record<string, string> = {
-    "--p": primary,
-    "--pt": textOn(primary),
-    "--pi": inkOf(primary),
+    "--p": main,
+    "--pt": textOn(main),
+    "--pi": dark ? glowOf(primary, mix(primary, "#1c1e21", 0.06), 4.8) : inkOf(primary),
     "--a": accent,
     "--as": mix(accent, "#ffffff", 0.55),
-    "--bg": style === "table" ? mix(primary, "#ffffff", 0.03) : "#ffffff",
-    "--band": mix(primary, "#ffffff", 0.07),
-    "--deep": mix(primary, "#0e1114", 0.14),
-    "--ink": mix(primary, "#14171a", 0.08),
-    "--soft": mix(primary, "#4b5157", 0.08),
-    "--line": mix(primary, "#d9dcdf", 0.1),
+    "--bg": page,
+    "--band": dark ? mix(primary, "#1c1e21", 0.06) : mix(primary, "#ffffff", 0.07),
+    "--deep": deep,
+    "--hb": heroButton,
+    "--hbt": textOn(heroButton),
+    "--ink": dark ? "#f4f3ef" : mix(primary, "#14171a", 0.08),
+    "--soft": dark ? "#b9bab8" : mix(primary, "#4b5157", 0.08),
+    "--line": dark ? "#37393c" : mix(primary, "#d9dcdf", 0.1),
     "--head": f.head,
     "--body": f.body,
   };
@@ -115,6 +128,13 @@ function button(label: string, href: string, cls = "") {
 const telHref = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
 const mapHref = (a: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
 
+const hoursTable = (rows: SiteDoc["contact"]["hours"]) => (rows.length ? `<table class="hours"><tbody>${rows.map((h) => `<tr><td>${esc(h.days)}</td><td>${esc(h.time)}</td></tr>`).join("")}</tbody></table>` : "");
+
+function facts({ contact: c }: SiteDoc) {
+  if (!c.hours.length) return "";
+  return `<div class="facts"><p class="big">${c.hours.length > 1 ? "When we're open" : "Hours"}</p>${hoursTable(c.hours.slice(0, 4))}${c.address ? `<p>${esc(c.address)}</p>` : ""}</div>`;
+}
+
 function head(s: Section, tag: "h1" | "h2" = "h2") {
   return `${s.kicker ? `<p class="k">${esc(s.kicker)}</p>` : ""}${s.heading ? `<${tag}>${esc(s.heading)}</${tag}>` : ""}${s.body ? `<div class="lead">${paras(s.body)}</div>` : ""}`;
 }
@@ -133,7 +153,9 @@ function renderSection(s: Section, doc: SiteDoc, band: boolean): string {
       const text = `<div>${head(s, "h1")}${act || call ? `<div class="acts">${act}${call}</div>` : ""}</div>`;
       const image = pic(s.image, doc.businessName, true);
       if (alt && image) return `${open("hero cover")}${image}<div class="w">${text}</div></section>`;
-      return `${open("hero")}<div class="w${image ? " two" : ""}">${text}${image}</div></section>`;
+      // With no photo yet, the space shows what visitors come for.
+      const side = image || facts(doc);
+      return `${open("hero")}<div class="w${side ? " two" : ""}">${text}${side}</div></section>`;
     }
     case "about": {
       const image = pic(s.image, s.heading);
@@ -176,7 +198,7 @@ function renderSection(s: Section, doc: SiteDoc, band: boolean): string {
         c.email && `<div><dt>Email</dt><dd><a href="mailto:${attr(c.email)}">${esc(c.email)}</a></dd></div>`,
         c.address && `<div><dt>Visit</dt><dd>${esc(c.address)}<br><a href="${attr(mapHref(c.address))}" target="_blank" rel="noopener">Get directions</a></dd></div>`,
       ].filter(Boolean).join("");
-      const hours = c.hours.length ? `<table class="hours"><tbody>${c.hours.map((h) => `<tr><td>${esc(h.days)}</td><td>${esc(h.time)}</td></tr>`).join("")}</tbody></table>` : "";
+      const hours = hoursTable(c.hours);
       return `${open("")}<div class="w">${head(s)}<div class="two${alt ? " flip" : ""}" style="margin-top:2.5rem;align-items:start"><dl>${details}</dl><div>${hours}${act ? `<div class="acts">${act}</div>` : ""}</div></div></div></section>`;
     }
   }

@@ -66,7 +66,7 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
           <BusinessList
             rows={rows.map((r) => ({
               id: r.id, name: r.name, category: r.category, place: r.city ?? "", stage: r.stage, stageLabel: STAGE_LABEL[r.stage], score: r.score,
-              note: r.audit?.note ?? null, website: r.website, host: hostOf(r.website), hasPhone: !!r.phone, hasEmail: !!r.email, doNotContact: r.doNotContact,
+              note: r.audit?.note ?? null, website: r.website, host: hostOf(r.website), hasPhone: !!r.phone, hasEmail: !!r.email, doNotContact: r.doNotContact, sample: r.sample,
             }))}
           />
         ) : (

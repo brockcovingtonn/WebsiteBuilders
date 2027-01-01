@@ -4,6 +4,7 @@ import { ShareView } from "@/components/share-view";
 import { currentUser } from "@/lib/auth";
 import { getSettings } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
+import { currentProposalToken } from "@/lib/proposals";
 import { isUnlocked, openShare } from "@/lib/shares";
 import { sendFeedback, unlock } from "./actions";
 
@@ -24,5 +25,6 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   if (!(await currentUser())) {
     await (await getDb()).update(schema.shares).set({ views: sql`${schema.shares.views} + 1`, lastViewedAt: new Date() }).where(eq(schema.shares.id, found.share.id));
   }
-  return <ShareView token={token} business={found.site.doc.businessName} company={companyName} feedback={sendFeedback.bind(null, token)} />;
+  const offer = await currentProposalToken(found.site.businessId);
+  return <ShareView token={token} proposal={offer && `/p/${offer}`} business={found.site.doc.businessName} company={companyName} feedback={sendFeedback.bind(null, token)} />;
 }

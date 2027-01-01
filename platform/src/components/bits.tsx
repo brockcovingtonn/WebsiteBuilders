@@ -1,5 +1,5 @@
 "use client";
-import { startTransition as startSubmit, useActionState, useState, useTransition } from "react";
+import { startTransition as startSubmit, useActionState, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/auth-actions";
 import type { Stage } from "@/lib/db/schema";
 
@@ -58,18 +58,31 @@ export function CopyField({ value }: { value: string }) {
   );
 }
 
-export function StagePicker({ stage, stages, change }: { stage: Stage; stages: [Stage, string][]; change: (s: Stage) => Promise<void> }) {
+export function StagePicker({ stage, stages, change, small, label = "Stage" }: { stage: Stage; stages: [Stage, string][]; change: (s: Stage) => Promise<void>; small?: boolean; label?: string }) {
   const [busy, start] = useTransition();
   return (
-    <select aria-label="Stage" className="field w-auto font-medium" value={stage} disabled={busy} onChange={(e) => { const next = e.target.value as Stage; start(() => change(next)); }}>
+    <select aria-label={label} className={`field ${small ? "py-1.5 text-sm" : "w-auto font-medium"}`} value={stage} disabled={busy} onChange={(e) => { const next = e.target.value as Stage; start(() => change(next)); }}>
       {stages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
 }
 
-export function FollowUp({ value, change }: { value: string | null; change: (d: string) => Promise<void> }) {
+/** A date and what to do on it. Saves when the date changes or you leave the note. */
+export function FollowUp({ value, note, change }: { value: string | null; note: string | null; change: (d: string, note: string) => Promise<void> }) {
   const [busy, start] = useTransition();
-  return <input type="date" aria-label="Follow up on" className="field w-auto" defaultValue={value ?? ""} key={value} disabled={busy} onChange={(e) => { const v = e.target.value; if (!v || /^20\d\d/.test(v)) start(() => change(v)); }} />;
+  const date = useRef<HTMLInputElement>(null);
+  const text = useRef<HTMLInputElement>(null);
+  const save = () => { const v = date.current!.value; if (!v || /^20\d\d/.test(v)) start(() => change(v, text.current!.value)); };
+  return (
+    <div className="flex flex-wrap items-end gap-3" key={`${value} ${note}`}>
+      <label><span className="label">Follow up on</span><input ref={date} type="date" className="field w-auto" defaultValue={value ?? ""} disabled={busy} onChange={save} /></label>
+      <label className="min-w-52 flex-1"><span className="label">To do then</span><input ref={text} className="field" maxLength={300} defaultValue={note ?? ""} placeholder="Call about the menu photos" onBlur={(e) => { if (date.current!.value && e.target.value !== (note ?? "")) save(); }} /></label>
+    </div>
+  );
+}
+
+export function FollowUpButtons({ done, later }: { done: () => Promise<void>; later: () => Promise<void> }) {
+  return <div className="flex flex-wrap gap-2"><ActionButton className="btn btn-sm" run={done}>Done</ActionButton><ActionButton className="btn btn-quiet btn-sm" run={later}>In a week</ActionButton></div>;
 }
 
 export function NoteForm({ add }: { add: (f: FormData) => Promise<void> }) {

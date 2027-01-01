@@ -7,9 +7,15 @@ import { aiReady } from "@/lib/ai";
 import { baseUrl, getBusiness, STAGE_LABEL } from "@/lib/data";
 import { ago, day } from "@/lib/dates";
 import { getDb, schema } from "@/lib/db";
+import { priceLine, totals } from "@/lib/proposal";
+import { getPackages, proposalUrl } from "@/lib/proposals";
+import { TRADES, tradeFor } from "@/lib/site/trades";
 import { STAGES, type Business } from "@/lib/db/schema";
 import { formatPhone, hostOf } from "@/lib/util";
+import { createProposal } from "../../proposal-actions";
 import { addNote, deleteBusiness, deleteNote, revokeShare, saveDetails, setDoNotContact, setFollowUp, setStage } from "../../actions";
+
+const PROPOSAL_LABEL = { draft: "Draft", sent: "Sent", accepted: "Accepted", declined: "Said no", withdrawn: "Replaced" } as const;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return { title: (await getBusiness((await params).id))?.name ?? "Business" };
@@ -20,10 +26,12 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   if (!b) notFound();
   const db = await getDb();
   const { activities, users, sites, shares } = schema;
-  const [log, siteRows, shareRows] = await Promise.all([
+  const [log, siteRows, shareRows, offers, packages] = await Promise.all([
     db.select({ a: activities, who: users.name }).from(activities).leftJoin(users, eq(users.id, activities.userId)).where(eq(activities.businessId, b.id)).orderBy(desc(activities.createdAt)).limit(200),
     db.select({ id: sites.id, name: sites.name, updatedAt: sites.updatedAt }).from(sites).where(eq(sites.businessId, b.id)).orderBy(desc(sites.createdAt)),
     db.select({ s: shares }).from(shares).innerJoin(sites, eq(sites.id, shares.siteId)).where(eq(sites.businessId, b.id)).orderBy(desc(shares.createdAt)),
+    db.select().from(schema.proposals).where(eq(schema.proposals.businessId, b.id)).orderBy(desc(schema.proposals.createdAt)),
+    getPackages(),
   ]);
   const now = new Date();
   const live = shareRows.map((r) => r.s).filter((s) => !s.revokedAt && s.expiresAt > now);
@@ -36,13 +44,13 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="break-words">{b.name}</h1>
-          <p className="text-soft">{[b.category, where].filter(Boolean).join(". ")}</p>
+          <p className="text-soft">{[b.sample && "Sample business", b.category, where].filter(Boolean).join(". ")}</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <label><span className="label">Stage</span><StagePicker stage={b.stage} stages={STAGES.map((s) => [s, STAGE_LABEL[s]])} change={setStage.bind(null, b.id)} /></label>
-          <label><span className="label">Follow up on</span><FollowUp value={b.followUpOn} change={setFollowUp.bind(null, b.id)} /></label>
         </div>
       </div>
+      {!b.doNotContact && <div className="mt-4 max-w-xl"><FollowUp key={`${b.followUpOn} ${b.followUpNote}`} value={b.followUpOn} note={b.followUpNote} change={setFollowUp.bind(null, b.id)} /></div>}
       {b.doNotContact && <p className="error mt-4 flex items-center gap-3">Do not contact this business. <ActionButton className="btn btn-danger" confirm="Click again to allow contact" run={setDoNotContact.bind(null, b.id, false)}>Undo</ActionButton></p>}
 
       <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -81,13 +89,30 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
                   <details className="mt-3"><summary className="text-sm font-medium">Share with the client</summary><div className="mt-3"><ShareForm siteId={s.id} /></div></details>
                 </div>
               ))}
-              {siteRows.length ? <details><summary className="text-sm font-medium">Start another version</summary><div className="mt-3"><CreateStarter id={b.id} hasWebsite={!!b.website} aiReady={aiReady()} first={false} /></div></details> : <CreateStarter id={b.id} hasWebsite={!!b.website} aiReady={aiReady()} first />}
+              {siteRows.length ? <details><summary className="text-sm font-medium">Start another version</summary><div className="mt-3"><CreateStarter id={b.id} trade={tradeFor(b.category, b.name).id} trades={TRADES.map((t) => [t.id, t.label])} hasWebsite={!!b.website} aiReady={aiReady()} first={false} /></div></details> : <CreateStarter id={b.id} trade={tradeFor(b.category, b.name).id} trades={TRADES.map((t) => [t.id, t.label])} hasWebsite={!!b.website} aiReady={aiReady()} first />}
+            </div>
+          </section>
+
+          <section>
+            <h2>Proposal</h2>
+            <div className="panel mt-2 space-y-4 p-4">
+              {offers.map((p) => (
+                <Link key={p.id} href={`/proposals/${p.id}`} className="block border-b border-line pb-4 hover:underline">
+                  <span className="flex justify-between gap-4"><span className="min-w-0 font-medium break-words">{p.title}</span><span className={`shrink-0 text-sm ${p.status === "accepted" ? "font-semibold text-leaf" : "text-soft"}`}>{PROPOSAL_LABEL[p.status]}</span></span>
+                  <span className="text-sm text-soft tabular-nums">{p.items.some((i) => i.amount === null) ? "Prices not set yet" : priceLine(totals(p.items))}{p.status === "sent" ? `. ${p.views ? `Opened ${p.views} ${p.views === 1 ? "time" : "times"}` : "Not opened yet"}` : ""}</span>
+                </Link>
+              ))}
+              <p className="text-sm text-soft">{offers.length ? "Sending a new one replaces the one they have." : "A page with what you'll do and what it costs. They can accept it from their phone."}</p>
+              <div className="flex flex-wrap gap-2">
+                {packages.map((k, n) => <ActionButton key={k.name + n} run={createProposal.bind(null, b.id, n)}>Start from {k.name}</ActionButton>)}
+                <ActionButton className={packages.length ? "btn btn-text" : "btn"} run={createProposal.bind(null, b.id, null)}>{packages.length ? "Start blank" : "Write a proposal"}</ActionButton>
+              </div>
             </div>
           </section>
 
           <section>
             <h2>Reach out</h2>
-            <div className="panel mt-2 p-4"><Outreach id={b.id} email={b.email} blocked={b.doNotContact} links={live.map((s) => ({ url: `${baseUrl()}/s/${s.token}`, label: `Link that ends ${day(s.expiresAt)}` }))} /></div>
+            <div className="panel mt-2 p-4"><Outreach id={b.id} email={b.email} blocked={b.doNotContact} links={[...live.map((s) => ({ url: `${baseUrl()}/s/${s.token}`, label: `Sample, ends ${day(s.expiresAt)}` })), ...offers.filter((p) => p.status === "sent").map((p) => ({ url: proposalUrl(p.token), label: "Proposal" }))]} /></div>
           </section>
         </div>
 

@@ -1,17 +1,21 @@
 import { and, count, eq, lte, notInArray } from "drizzle-orm";
 import { logout } from "@/app/auth-actions";
+import { ActionButton } from "@/components/bits";
 import { Nav } from "@/components/nav";
 import { requireUser } from "@/lib/auth";
 import { getSettings, today } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
+import { hasSample } from "@/lib/sample";
+import { removeSampleData } from "./sample-actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const db = await getDb();
-  const [{ companyName }, [fresh], [due]] = await Promise.all([
+  const [{ companyName }, [fresh], [due], sample] = await Promise.all([
     getSettings(),
     db.select({ n: count() }).from(schema.inquiries).where(eq(schema.inquiries.status, "new")),
     db.select({ n: count() }).from(schema.businesses).where(and(lte(schema.businesses.followUpOn, today()), notInArray(schema.businesses.stage, ["lost", "not_a_fit"]))),
+    hasSample(),
   ]);
   return (
     <div className="md:grid md:min-h-dvh md:grid-cols-[13.5rem_1fr]">
@@ -20,6 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Nav
           items={[
             { href: "/", label: "Today", count: due.n },
+            { href: "/pipeline", label: "Pipeline" },
             { href: "/inquiries", label: "Inquiries", count: fresh.n },
             { href: "/find", label: "Find businesses" },
             { href: "/businesses", label: "Businesses" },
@@ -31,7 +36,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <button className="underline underline-offset-4 hover:text-ink">Sign out</button>
         </form>
       </header>
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-9">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-9">
+        {sample && <div className="note mb-6 flex flex-wrap items-center justify-between gap-x-4">You&apos;re looking at made-up sample businesses. <ActionButton className="min-h-8 font-semibold underline underline-offset-4" confirm="Click again to remove them all" run={removeSampleData}>Remove sample data</ActionButton></div>}
+        {children}
+      </main>
     </div>
   );
 }

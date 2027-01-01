@@ -1,9 +1,13 @@
 import { asc, count, sql, sum } from "drizzle-orm";
 import { logout } from "@/app/auth-actions";
-import { SaveForm } from "@/components/bits";
+import { ActionButton, SaveForm } from "@/components/bits";
+import { PackageEditor } from "@/components/proposal-editor";
 import { aiReady, MODELS, PRICES } from "@/lib/ai";
 import { getSettings } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
+import { getPackages } from "@/lib/proposals";
+import { hasSample } from "@/lib/sample";
+import { loadSampleData } from "../sample-actions";
 import { inviteTeammate, saveSettings } from "../actions";
 
 export const metadata = { title: "Settings" };
@@ -11,10 +15,12 @@ export const metadata = { title: "Settings" };
 export default async function Settings() {
   const db = await getDb();
   const u = schema.aiUsage;
-  const [settings, team, usage] = await Promise.all([
+  const [settings, team, usage, packages, sample] = await Promise.all([
     getSettings(),
     db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email }).from(schema.users).orderBy(asc(schema.users.createdAt)),
     db.select({ task: u.task, model: u.model, n: count(), input: sum(u.inputTokens), output: sum(u.outputTokens) }).from(u).where(sql`${u.createdAt} > now() - interval '30 days'`).groupBy(u.task, u.model),
+    getPackages(),
+    hasSample(),
   ]);
   const cost = (r: (typeof usage)[number]) => {
     const p = PRICES[r.model];
@@ -28,6 +34,14 @@ export default async function Settings() {
         <SaveForm action={saveSettings} className="mt-3 space-y-4">
           <label className="block"><span className="label">Business name</span><input name="companyName" className="field" defaultValue={settings.companyName} required /></label>
           <label className="block"><span className="label">Mailing address</span><input name="postalAddress" className="field" defaultValue={settings.postalAddress} /><span className="mt-1 block text-sm text-soft">US law requires a real mailing address on every sales email. A PO box works.</span></label>
+        </SaveForm>
+      </section>
+      <section>
+        <h2>Packages</h2>
+        <p className="mt-1 text-soft">What you sell. Each one fills in a new proposal, and you can change anything before sending it. Only your team sees this list.</p>
+        <PackageEditor initial={packages} />
+        <SaveForm action={saveSettings} className="mt-6 space-y-3">
+          <label className="block"><span className="label">“Good to know” text for new proposals</span><textarea name="proposalTerms" rows={4} className="field" defaultValue={settings.proposalTerms} placeholder="What isn't included, how long it takes, how to cancel" /></label>
         </SaveForm>
       </section>
       <section>
@@ -53,6 +67,13 @@ export default async function Settings() {
           <p className="note mt-2">AI is off. Set ANTHROPIC_API_KEY on the server to turn on AI site writing, editing and email drafts.</p>
         )}
       </section>
+      {!sample && (
+        <section>
+          <h2>Sample data</h2>
+          <p className="mt-1 mb-3 text-soft">Adds a handful of made-up businesses so you can try everything. They&apos;re labeled, and one click removes them.</p>
+          <ActionButton run={loadSampleData}>Add sample data</ActionButton>
+        </section>
+      )}
       <form action={logout} className="md:hidden"><button className="btn btn-quiet">Sign out</button></form>
     </div>
   );

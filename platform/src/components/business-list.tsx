@@ -7,7 +7,7 @@ import type { Stage } from "@/lib/db/schema";
 import { post } from "@/lib/client";
 import { mapLimit } from "@/lib/util";
 
-export type BusinessRow = { id: string; name: string; category: string | null; place: string; stage: Stage; stageLabel: string; score: number | null; note: string | null; website: string | null; host: string; hasPhone: boolean; hasEmail: boolean; doNotContact: boolean; };
+export type BusinessRow = { id: string; name: string; category: string | null; place: string; stage: Stage; stageLabel: string; score: number | null; note: string | null; website: string | null; host: string; hasPhone: boolean; hasEmail: boolean; doNotContact: boolean; sample: boolean };
 
 export function CheckWebsites({ ids, remaining }: { ids: string[]; remaining: number }) {
   const router = useRouter();
@@ -73,7 +73,7 @@ export function BusinessList({ rows }: { rows: BusinessRow[] }) {
           </span>
           <div className="min-w-0">
             <Link href={`/businesses/${b.id}`} className="block truncate font-medium hover:underline">{b.name}</Link>
-            <p className="truncate text-sm text-soft">{[b.category, b.place].filter(Boolean).join(", ")}</p>
+            <p className="truncate text-sm text-soft">{[b.sample && "Sample", b.category, b.place].filter(Boolean).join(", ")}</p>
           </div>
           <div className="col-start-2 min-w-0 text-sm lg:col-start-3">
             <p className="truncate">{b.doNotContact ? "Do not contact" : (b.note ?? "Not checked yet")}</p>

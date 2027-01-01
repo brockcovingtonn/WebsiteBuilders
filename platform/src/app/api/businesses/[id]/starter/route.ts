@@ -6,10 +6,11 @@ import { advanceStage, getBusiness, logActivity } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 import { fetchPictures, gatherWebsite } from "@/lib/site/gather";
 import { buildStarter } from "@/lib/site/starter";
+import { tradeById } from "@/lib/site/trades";
 
 export const maxDuration = 300;
 
-export const POST = signedIn(z.object({ extra: z.string().max(20_000), useAi: z.boolean() }), async ({ extra, useAi }, { id }: { id: string }, user) => {
+export const POST = signedIn(z.object({ extra: z.string().max(20_000), useAi: z.boolean(), trade: z.string().max(40).optional() }), async ({ extra, useAi, trade }, { id }: { id: string }, user) => {
   const b = await getBusiness(id);
   if (!b) return fail("That business no longer exists.", 404);
 
@@ -17,7 +18,7 @@ export const POST = signedIn(z.object({ extra: z.string().max(20_000), useAi: z.
   const { logo, photos } = pages.length ? await fetchPictures(pages) : { logo: null, photos: [] };
   const files = [...(logo ? [logo] : []), ...photos].map((p) => ({ ...p, id: randomUUID() }));
   const src = (p: { url: string } | null) => (p ? `/files/${files.find((f) => f.url === p.url)!.id}` : "");
-  const input = { business: b, pages, extra, logo: src(logo), photos: photos.map((p) => ({ src: src(p), alt: p.alt })) };
+  const input = { business: b, pages, extra, logo: src(logo), photos: photos.map((p) => ({ src: src(p), alt: p.alt })), trade: tradeById(trade) ?? undefined };
 
   let doc = buildStarter(input);
   let note = problem;

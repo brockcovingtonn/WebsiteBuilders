@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/app/auth-actions";
 import { hashSecret, hashToken, newToken, requireUser } from "@/lib/auth";
-import { advanceStage, baseUrl, getBusiness, getSettings, getSite, isUuid, logActivity, SETTINGS, STAGE_LABEL } from "@/lib/data";
+import { advanceStage, baseUrl, getBusiness, getSettings, getSite, isUuid, logActivity, SETTINGS, STAGE_LABEL, today } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 import { STAGES, type Stage } from "@/lib/db/schema";
 import { cleanUrl } from "@/lib/discovery/directory";
+import { addDays } from "@/lib/dates";
 import { emailFooter } from "@/lib/outreach";
 import { scoreBusiness } from "@/lib/scoring";
 
@@ -103,18 +104,34 @@ export async function deleteNote(noteId: string) {
   refresh();
 }
 
-export async function setFollowUp(id: string, date: string) {
+export async function setFollowUp(id: string, date: string, note: string) {
   await requireUser();
   const parsed = day.safeParse(date);
   if (!parsed.success || !isUuid(id)) return;
-  await (await getDb()).update(schema.businesses).set({ followUpOn: parsed.data, updatedAt: new Date() }).where(eq(schema.businesses.id, id));
+  const followUpNote = parsed.data ? note.trim().slice(0, 300) || null : null;
+  await (await getDb()).update(schema.businesses).set({ followUpOn: parsed.data, followUpNote, updatedAt: new Date() }).where(eq(schema.businesses.id, id));
+  refresh();
+}
+
+/** Ticks off a reminder, or pushes it back by `days` with its note kept. */
+export async function finishFollowUp(id: string, days: number | null) {
+  const user = await requireUser();
+  const b = await getBusiness(id);
+  if (!b?.followUpOn) return;
+  const db = await getDb();
+  if (days && days > 0 && days <= 365) {
+    await db.update(schema.businesses).set({ followUpOn: addDays(today(), Math.round(days)) }).where(eq(schema.businesses.id, id));
+  } else {
+    await db.update(schema.businesses).set({ followUpOn: null, followUpNote: null }).where(eq(schema.businesses.id, id));
+    await logActivity({ businessId: id, userId: user.id, kind: "done", body: `Done: ${b.followUpNote || "Followed up"}` });
+  }
   refresh();
 }
 
 export async function setDoNotContact(id: string, value: boolean) {
   const user = await requireUser();
   if (!(await getBusiness(id))) return;
-  await (await getDb()).update(schema.businesses).set({ doNotContact: value, followUpOn: null, updatedAt: new Date() }).where(eq(schema.businesses.id, id));
+  await (await getDb()).update(schema.businesses).set({ doNotContact: value, followUpOn: null, followUpNote: null, updatedAt: new Date() }).where(eq(schema.businesses.id, id));
   await logActivity({ businessId: id, userId: user.id, kind: "optout", body: value ? "Marked do not contact" : "Removed the do not contact mark" });
   refresh();
 }
@@ -156,8 +173,8 @@ export async function logOutreach(id: string, input: { channel: keyof typeof CHA
   await logActivity({ businessId: id, userId: user.id, kind: "outreach", body: `${label}${subject ? `: ${subject}` : ""}${body ? `\n\n${body}` : ""}` });
   await advanceStage(id, "contacted", ["found", "good_fit"]);
   if (input.followUpDays && input.followUpDays > 0 && input.followUpDays <= 365) {
-    const d = new Date(Date.now() + input.followUpDays * 86_400_000).toISOString().slice(0, 10);
-    await db.update(schema.businesses).set({ followUpOn: d }).where(eq(schema.businesses.id, id));
+    const last = input.channel === "phone" ? "See if they've thought about it" : "Check if they got your message";
+    await db.update(schema.businesses).set({ followUpOn: addDays(today(), input.followUpDays), followUpNote: last }).where(eq(schema.businesses.id, id));
   }
   refresh();
 }
@@ -218,7 +235,8 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   await requireUser();
   const db = await getDb();
   for (const key of Object.keys(SETTINGS)) {
-    const value = String(form.get(key) ?? "").trim().slice(0, 300);
+    if (!form.has(key)) continue;
+    const value = String(form.get(key)).trim().slice(0, key === "proposalTerms" ? 8000 : 300);
     await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
   }
   refresh();

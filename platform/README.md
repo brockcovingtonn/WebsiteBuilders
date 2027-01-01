@@ -23,6 +23,10 @@ Any host that runs a Docker container works, with a Postgres database. Set the v
 
 Run it behind HTTPS, on a host that sets `X-Forwarded-For` (used for rate limits). Vercel isn't a good fit: its fair use rules exclude scrapers, and this app reads other businesses' websites.
 
+## Preview without a server
+
+`node preview/build.mjs http://localhost:4000 out.html` turns a running copy on an empty database (started with `SETUP_CODE=preview`) into one HTML page: real screens filled with the sample data, with the builder and proposals working.
+
 ## Inquiry form
 
 The public website sends `POST /api/inquiries` as JSON.
@@ -38,6 +42,10 @@ Answers: `201 {"ok":true}`, `422 {"ok":false,"errors":{"email":"..."}}`, `429 {"
 - **Finding businesses** (`src/lib/discovery`): reads the Overture Maps places data, a free directory whose licenses allow storing it. Google's rules don't allow saving its listings, so Google is only linked to.
 - **Checking websites** (`src/lib/audit.ts`, `src/lib/scoring.ts`): follows robots.txt, never connects to private addresses, and says "unknown" when a site blocks it instead of guessing.
 - **Sample sites** (`src/lib/site`): stored as a structured document, not HTML. The renderer escapes all text, so copied or AI-written text can't add code to a page.
+- **Trades** (`src/lib/site/trades.ts`): the section order, look and typical wording for each kind of business. Anything typical instead of found is listed for the team to confirm.
+- **Pipeline** (`src/lib/pipeline.ts`): one next step per business, worked out from what happened last. A reminder someone set always comes first.
+- **Proposals**: a client can only accept the exact version they opened, once, before its last day. Accepting makes them a client; it takes no payment.
+- **Sample data** (`src/lib/sample.ts`): made-up businesses, removable in one click.
 - **Outreach**: emails go out from your own mailbox, with the address and opt-out link US law requires. Anyone who opts out is blocked from further outreach.
 
 After changing `src/lib/db/schema.ts`, run `npm run db:generate`.

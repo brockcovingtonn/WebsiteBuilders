@@ -7,10 +7,10 @@ import { emptyItem, emptySection, SECTION_INFO, SECTION_TYPES, STYLE_INFO, STYLE
 import { fontsUrl, renderSite, siteBody, siteCss } from "@/lib/site/render";
 
 type Image = { src: string; name: string };
-type Props = { site: { id: string; name: string; doc: SiteDoc; revision: number }; business: { id: string; name: string }; images: Image[]; aiReady: boolean; note: string };
+type Props = { site: { id: string; name: string; doc: SiteDoc; revision: number }; business: { id: string; name: string }; images: Image[]; aiReady: boolean; note: string; onChange?: (d: SiteDoc) => void };
 type Panel = "section" | "site" | "history" | "share";
 
-export function Builder({ site, business, images: startImages, aiReady, note }: Props) {
+export function Builder({ site, business, images: startImages, aiReady, note, onChange }: Props) {
   const [doc, setDoc] = useState(site.doc);
   const [selected, setSelected] = useState<string | null>(site.doc.sections[0]?.id ?? null);
   const [panel, setPanel] = useState<Panel>("section");
@@ -57,7 +57,8 @@ export function Builder({ site, business, images: startImages, aiReady, note }: 
     latest.current = next;
     setDoc(next);
     setStatus("unsaved");
-  }, []);
+    onChange?.(next);
+  }, [onChange]);
 
   useEffect(() => {
     if (doc === saved.current) return;
@@ -75,6 +76,9 @@ export function Builder({ site, business, images: startImages, aiReady, note }: 
   const draw = useCallback((d: SiteDoc, sel: string | null) => send({ css: siteCss(d), fonts: fontsUrl(d), body: siteBody(d), selected: sel }), [send]);
   const pick = useRef(selected);
   useEffect(() => { pick.current = selected; }, [selected]);
+  // On a phone, a shrunken computer page is too small to read.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (innerWidth < 700) setPhone(true); }, []);
   useEffect(() => { draw(doc, pick.current); }, [doc, draw]);
 
   useEffect(() => {
