@@ -31,6 +31,7 @@ export async function prepareEmail() { return { error: LATER }; }
 export async function logOutreach() { hooks.say(LATER); }
 
 // JSON endpoints
+export async function sendPhoto() { return { ok: true as const, id: "photo" }; }
 export async function post(url: string, body?: { classes?: string[] }) {
   if (url === "/api/search") return body?.classes ? { ok: true, searchId: "licensed", kept: 5, scanned: 5 } : { ok: false, status: 0, error: "Searching works once it's online. A test around Van Nuys found 1,000 businesses." };
   return url.endsWith("/save") ? { ok: true, revision: 1 } : { ok: false, status: 0, error: LATER };

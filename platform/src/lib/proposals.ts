@@ -17,7 +17,7 @@ export async function getProposal(id: string) {
 export async function openProposal(token: string) {
   if (!/^[\w-]{20,64}$/.test(token)) return null;
   const [row] = await (await getDb())
-    .select({ proposal: proposals, business: { id: businesses.id, name: businesses.name } })
+    .select({ proposal: proposals, business: { id: businesses.id, name: businesses.name, stage: businesses.stage, clientToken: businesses.clientToken } })
     .from(proposals)
     .innerJoin(businesses, eq(businesses.id, proposals.businessId))
     .where(and(eq(proposals.token, token), inArray(proposals.status, ["sent", "accepted", "declined"])));

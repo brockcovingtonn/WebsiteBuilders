@@ -127,6 +127,13 @@ export const businesses = app.table(
     setupFee: integer("setup_fee"),
     monthlyFee: integer("monthly_fee"),
     renewalDate: date("renewal_date"),
+    /** The client's own web address, like "example.com", with no www. */
+    domain: text("domain").unique(),
+    /** Last time someone reached their live site through it. */
+    domainSeenAt: timestamp("domain_seen_at", { withTimezone: true }),
+    domainRenewsOn: date("domain_renews_on"),
+    /** Opens their private page for change requests. Null when it's off. */
+    clientToken: text("client_token").unique(),
     followUpOn: date("follow_up_on"),
     /** What to do on that day. */
     followUpNote: text("follow_up_note"),
@@ -239,6 +246,10 @@ export const sites = app.table(
     doc: jsonb("doc").$type<SiteDoc>().notNull(),
     /** Bumped on every save so two people editing cannot silently overwrite each other. */
     revision: integer("revision").notNull().default(1),
+    /** What the public sees. Editing `doc` changes nothing here until someone puts it live. */
+    liveDoc: jsonb("live_doc").$type<SiteDoc>(),
+    liveRevision: integer("live_revision"),
+    liveAt: timestamp("live_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -315,6 +326,45 @@ export const proposals = app.table(
   (t) => [index("proposals_business").on(t.businessId, t.createdAt)],
 );
 
+/** What has to happen between a client's yes and a live site. */
+export const launchSteps = app.table(
+  "launch_steps",
+  {
+    id: id(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    text: text("text").notNull(),
+    /** The client has to do it, so it shows on their page. */
+    forClient: boolean("for_client").notNull(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("launch_steps_order").on(t.businessId, t.position)],
+);
+
+export const requests = app.table(
+  "requests",
+  {
+    id: id(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    /** IDs of pictures they sent, stored with the site's images. */
+    photos: jsonb("photos").$type<string[]>().notNull().default([]),
+    status: text("status").$type<RequestStatus>().notNull().default("new"),
+    /** Our answer, shown to the client. */
+    reply: text("reply"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("requests_business").on(t.businessId, t.createdAt), index("requests_status").on(t.status)],
+);
+
+export type RequestStatus = "new" | "doing" | "done" | "declined";
+export type ChangeRequest = typeof requests.$inferSelect;
+export type LaunchStep = typeof launchSteps.$inferSelect;
 export type ProposalStatus = "draft" | "sent" | "accepted" | "declined" | "withdrawn";
 
 export const STAGES = [

@@ -7,10 +7,10 @@ import { emptyItem, emptySection, SECTION_INFO, SECTION_TYPES, STYLE_INFO, STYLE
 import { fontsUrl, renderSite, siteBody, siteCss } from "@/lib/site/render";
 
 type Image = { src: string; name: string };
-type Props = { site: { id: string; name: string; doc: SiteDoc; revision: number }; business: { id: string; name: string }; images: Image[]; aiReady: boolean; note: string; onChange?: (d: SiteDoc) => void };
+type Props = { site: { id: string; name: string; doc: SiteDoc; revision: number }; business: { id: string; name: string }; images: Image[]; aiReady: boolean; note: string; live?: boolean; onChange?: (d: SiteDoc) => void };
 type Panel = "section" | "site" | "history" | "share";
 
-export function Builder({ site, business, images: startImages, aiReady, note, onChange }: Props) {
+export function Builder({ site, business, images: startImages, aiReady, note, live, onChange }: Props) {
   const [doc, setDoc] = useState(site.doc);
   const [selected, setSelected] = useState<string | null>(site.doc.sections[0]?.id ?? null);
   const [panel, setPanel] = useState<Panel>("section");
@@ -153,6 +153,7 @@ export function Builder({ site, business, images: startImages, aiReady, note, on
         <a className="btn btn-quiet" href={`/api/sites/${site.id}/export`}>Download</a>
         <button className="btn" onClick={() => setPanel("share")}>Share</button>
       </header>
+      {live && <p className="note rounded-none">This site is live. Visitors keep seeing the live version until you update it on the <Link className="font-semibold underline" href={`/businesses/${business.id}`} onClick={() => void save()}>client&apos;s page</Link>.</p>}
       {problem && <p role="alert" className="error rounded-none">{problem} {status === "error" && <button className="font-semibold underline" onClick={() => void save()}>Try again</button>}</p>}
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_21rem]">

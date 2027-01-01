@@ -3,6 +3,7 @@ import { desc, eq, inArray, max, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import type { Business, Stage } from "./db/schema";
 import { nextStep, type NextStep, type Signals } from "./pipeline";
+import { careFor, type Care } from "./clients";
 import { totals } from "./proposal";
 import { today } from "./data";
 
@@ -17,11 +18,12 @@ export async function leads(stages: Stage[]): Promise<Lead[]> {
   const list = await db.select().from(businesses).where(inArray(businesses.stage, stages)).limit(1000);
   if (!list.length) return [];
   const ids = list.map((b) => b.id);
-  const [touch, siteRows, shareRows, offers] = await Promise.all([
+  const [touch, siteRows, shareRows, offers, care] = await Promise.all([
     db.select({ id: activities.businessId, at: max(activities.createdAt) }).from(activities).where(inArray(activities.businessId, ids)).groupBy(activities.businessId),
     db.selectDistinct({ id: sites.businessId }).from(sites).where(inArray(sites.businessId, ids)),
     db.select({ id: sites.businessId, live: sql<boolean>`bool_or(${shares.revokedAt} is null and ${shares.expiresAt} > now())`, seen: max(shares.lastViewedAt) }).from(shares).innerJoin(sites, eq(sites.id, shares.siteId)).where(inArray(sites.businessId, ids)).groupBy(sites.businessId),
     db.select().from(proposals).where(inArray(proposals.businessId, ids)).orderBy(desc(proposals.createdAt)),
+    stages.includes("client") ? careFor(list.filter((b) => b.stage === "client").map((b) => b.id)) : Promise.resolve(new Map<string, Care>()),
   ]);
   const touched = new Map(touch.map((t) => [t.id, t.at]));
   const withSite = new Set(siteRows.map((s) => s.id));
@@ -42,6 +44,7 @@ export async function leads(stages: Stage[]): Promise<Lead[]> {
         hasLink: !!s?.live,
         sampleSeen: s?.seen ? localDay(s.seen) : null,
         proposal: p ? { status: p.status, seen: p.views > 0, sentOn: p.sentAt ? localDay(p.sentAt) : null, validUntil: p.validUntil } : null,
+        care: care.get(b.id),
         lastTouch: localDay(touched.get(b.id) ?? b.createdAt),
       };
       return { b, step: nextStep(signals, now), offer: p && ["sent", "accepted"].includes(p.status) ? totals(p.items) : null };

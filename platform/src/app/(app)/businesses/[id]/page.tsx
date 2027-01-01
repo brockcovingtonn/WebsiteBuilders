@@ -1,8 +1,9 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton, CopyField, FollowUp, NoteForm, SaveForm, StagePicker } from "@/components/bits";
 import { CheckOne, CreateStarter, Outreach, ShareForm } from "@/components/business-tools";
+import { ClientCare } from "@/components/client-care";
 import { aiReady } from "@/lib/ai";
 import { baseUrl, getBusiness, STAGE_LABEL, today } from "@/lib/data";
 import { ago, day, dayOf } from "@/lib/dates";
@@ -30,7 +31,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   const { activities, users, sites, shares } = schema;
   const [log, siteRows, shareRows, offers, packages, license, list] = await Promise.all([
     db.select({ a: activities, who: users.name }).from(activities).leftJoin(users, eq(users.id, activities.userId)).where(eq(activities.businessId, b.id)).orderBy(desc(activities.createdAt)).limit(200),
-    db.select({ id: sites.id, name: sites.name, updatedAt: sites.updatedAt }).from(sites).where(eq(sites.businessId, b.id)).orderBy(desc(sites.createdAt)),
+    db.select({ id: sites.id, name: sites.name, updatedAt: sites.updatedAt, revision: sites.revision, liveRevision: sites.liveRevision, liveAt: sites.liveAt, toConfirm: sql<number>`jsonb_array_length(${sites.doc}->'toConfirm')` }).from(sites).where(eq(sites.businessId, b.id)).orderBy(desc(sites.createdAt)),
     db.select({ s: shares }).from(shares).innerJoin(sites, eq(sites.id, shares.siteId)).where(eq(sites.businessId, b.id)).orderBy(desc(shares.createdAt)),
     db.select().from(schema.proposals).where(eq(schema.proposals.businessId, b.id)).orderBy(desc(schema.proposals.createdAt)),
     getPackages(),
@@ -57,7 +58,9 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       {!b.doNotContact && <div className="mt-4 max-w-xl"><FollowUp key={`${b.followUpOn} ${b.followUpNote}`} value={b.followUpOn} note={b.followUpNote} change={setFollowUp.bind(null, b.id)} /></div>}
       {b.doNotContact && <p className="error mt-4 flex items-center gap-3">Do not contact this business. <ActionButton className="btn btn-danger" confirm="Click again to allow contact" run={setDoNotContact.bind(null, b.id, false)}>Undo</ActionButton></p>}
 
-      <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      {(b.stage === "client" || siteRows.some((s) => s.liveAt)) && <ClientCare b={b} sites={siteRows} />}
+
+      <div className="mt-7 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="space-y-8">
           <section>
             <div className="flex items-center justify-between"><h2>Is it a good candidate?</h2>{(b.website || b.websiteKnown) && <CheckOne id={b.id} checked={!!b.audit} />}</div>
@@ -77,7 +80,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
               {siteRows.map((s) => (
                 <div key={s.id} className="border-b border-line pb-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div><p className="font-medium">{s.name}</p><p className="text-sm text-soft">Edited {ago(s.updatedAt).toLowerCase()}</p></div>
+                    <div><p className="font-medium">{s.name}</p><p className="text-sm text-soft">Edited {ago(s.updatedAt, true)}</p></div>
                     <Link href={`/builder/${s.id}`} className="btn">Open in builder</Link>
                   </div>
                   <ul className="mt-3 space-y-3">
@@ -85,7 +88,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
                       <li key={x.id} className="text-sm">
                         <CopyField value={`${baseUrl()}/s/${x.token}`} />
                         <p className="mt-1 flex flex-wrap items-center gap-x-3 text-soft">
-                          {x.views ? `Opened ${x.views} ${x.views === 1 ? "time" : "times"}, last ${ago(x.lastViewedAt!).toLowerCase()}` : "Not opened yet"}. Ends {day(x.expiresAt)}{x.passcodeHash ? ". Has a passcode" : ""}.
+                          {x.views ? `Opened ${x.views} ${x.views === 1 ? "time" : "times"}, last ${ago(x.lastViewedAt!, true)}` : "Not opened yet"}. Ends {day(x.expiresAt)}{x.passcodeHash ? ". Has a passcode" : ""}.
                           <ActionButton className="btn btn-danger" confirm="Click again to turn it off" run={revokeShare.bind(null, x.id)}>Turn off</ActionButton>
                         </p>
                       </li>
@@ -154,10 +157,6 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
                 <Input n="address" l="Street address" v={b.address} />
                 <Input n="city" l="City" v={b.city} />
                 <div className="grid grid-cols-2 gap-3"><Input n="region" l="State" v={b.region} /><Input n="postcode" l="ZIP" v={b.postcode} /></div>
-                <Input n="plan" l="Plan" v={b.plan} />
-                <Input n="renewalDate" l="Renewal date" v={b.renewalDate} type="date" />
-                <Input n="setupFee" l="Setup fee ($)" v={b.setupFee} />
-                <Input n="monthlyFee" l="Monthly fee ($)" v={b.monthlyFee} />
                 <label className="sm:col-span-2"><span className="label">Anything else to keep on file</span><textarea name="details" rows={4} className="field" defaultValue={b.details ?? ""} placeholder="Where their domain is registered, brand colors, best time to call" /></label>
               </SaveForm>
             </div>
@@ -223,7 +222,7 @@ function Fit({ b }: { b: Business }) {
           <ul className="mt-2 space-y-1">{b.scoreReasons.map((r) => <li key={r.text} className="flex justify-between gap-4"><span>{r.text}</span><span className="tabular-nums">+{r.points}</span></li>)}</ul>
         </details>
       )}
-      <p className="mt-3 text-sm text-soft">{[b.audit.platform && `Built with ${b.audit.platform}`, b.auditedAt && `Checked ${ago(b.auditedAt).toLowerCase()}`].filter(Boolean).join(". ")}</p>
+      <p className="mt-3 text-sm text-soft">{[b.audit.platform && `Built with ${b.audit.platform}`, b.auditedAt && `Checked ${ago(b.auditedAt, true)}`].filter(Boolean).join(". ")}</p>
     </div>
   );
 }

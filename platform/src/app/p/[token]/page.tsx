@@ -27,6 +27,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
         <div role="status" className="mb-10 rounded-lg bg-leaf p-5 text-white sm:p-6">
           <p className="text-xl font-semibold">You&apos;re all set{p.answeredBy ? `, ${p.answeredBy.split(" ")[0]}` : ""}</p>
           <p className="mt-1">Accepted by {p.answeredBy} on {day(p.answeredAt!)}. {companyName} will be in touch with the agreement and next steps.</p>
+          {business.stage === "client" && business.clientToken && <p className="mt-3"><a className="font-semibold underline underline-offset-4" href={`/c/${business.clientToken}`}>See what we need from you</a></p>}
         </div>
       )}
       {p.status === "declined" && <p role="status" className="note mb-10">You said no to this for now. If you change your mind, just get in touch with {companyName}.</p>}

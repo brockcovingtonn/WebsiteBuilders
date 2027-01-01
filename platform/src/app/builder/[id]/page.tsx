@@ -11,5 +11,5 @@ export default async function BuilderPage({ params, searchParams }: { params: Pr
   const site = await getSite((await params).id);
   if (!site) notFound();
   const [business, images, { note }] = await Promise.all([getBusiness(site.businessId), siteImages(site.id), searchParams]);
-  return <Builder key={site.id} site={{ id: site.id, name: site.name, doc: site.doc, revision: site.revision }} business={{ id: site.businessId, name: business?.name ?? "" }} images={images} aiReady={aiReady()} note={typeof note === "string" ? note.slice(0, 500) : ""} />;
+  return <Builder key={site.id} site={{ id: site.id, name: site.name, doc: site.doc, revision: site.revision }} business={{ id: site.businessId, name: business?.name ?? "" }} images={images} live={!!site.liveAt} aiReady={aiReady()} note={typeof note === "string" ? note.slice(0, 500) : ""} />;
 }

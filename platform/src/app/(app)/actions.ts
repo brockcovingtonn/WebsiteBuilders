@@ -11,6 +11,7 @@ import { getDb, schema } from "@/lib/db";
 import { STAGES, type Stage } from "@/lib/db/schema";
 import { cleanUrl } from "@/lib/discovery/directory";
 import { addDays } from "@/lib/dates";
+import { startLaunch } from "@/lib/clients";
 import { emailFooter } from "@/lib/outreach";
 import { scoreBusiness } from "@/lib/scoring";
 
@@ -32,6 +33,7 @@ export async function setStage(id: string, stage: Stage) {
   const b = await getBusiness(id);
   if (!b || !STAGES.includes(stage) || b.stage === stage) return;
   await (await getDb()).update(schema.businesses).set({ stage, updatedAt: new Date() }).where(eq(schema.businesses.id, id));
+  if (stage === "client") await startLaunch(id);
   await logActivity({ businessId: id, userId: user.id, kind: "stage", body: `${STAGE_LABEL[b.stage]} to ${STAGE_LABEL[stage]}` });
   refresh();
 }
@@ -50,10 +52,6 @@ const details = z.object({
   contactName: text(120),
   contactRole: text(120),
   details: text(5000),
-  plan: text(100),
-  setupFee: money,
-  monthlyFee: money,
-  renewalDate: day,
 });
 
 export async function saveDetails(id: string, _: FormState, form: FormData): Promise<FormState> {
@@ -252,7 +250,7 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const db = await getDb();
   for (const key of Object.keys(SETTINGS)) {
     if (!form.has(key)) continue;
-    const value = String(form.get(key)).trim().slice(0, key === "proposalTerms" ? 8000 : 300);
+    const value = String(form.get(key)).trim().slice(0, key === "proposalTerms" || key === "launchSteps" ? 8000 : 300);
     await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
   }
   refresh();

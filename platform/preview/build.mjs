@@ -40,7 +40,7 @@ const grab = async (url) => {
 };
 const screens = {};
 const links = async (sel) => [...new Set(await page.locator(sel).evaluateAll((l) => l.map((a) => a.getAttribute("href"))))];
-for (const u of ["/", "/pipeline", "/inquiries", "/find", "/settings", "/businesses"]) screens[u] = await grab(u);
+for (const u of ["/", "/pipeline", "/inquiries", "/find", "/settings", "/clients", "/businesses"]) screens[u] = await grab(u);
 const records = (await links("ul.panel a")).filter((h) => h.startsWith("/businesses/"));
 for (const s of ["found", "good_fit", "contacted", "talking", "proposal", "client"]) screens[`/businesses?stage=${s}`] = await grab(`/businesses?stage=${s}`);
 screens["/businesses?search=licensed"] = await grab("/businesses?license=yes");
@@ -56,7 +56,7 @@ for (const u of records) {
     sites.push({ id, businessId: u.split("/")[2], business: name, doc });
   }
 }
-const lupe = ids["Lupe's Yard & Garden"], marigold = ids["Marigold Bakery"];
+const lupe = ids["Lupe's Yard & Garden"], marigold = ids["Marigold Bakery"], bright = ids["Bright Smile Family Dental"], valley = ids["Valley Spark Electric"];
 
 // Take one proposal all the way to yes, with prices that are easy to swap later.
 const marker = { once: 54321, month: 7654, paying: 400 };
@@ -74,7 +74,7 @@ await client.check("[name=agree]");
 await client.click("text=Accept this proposal");
 await client.waitForSelector("text=all set");
 const after = {};
-for (const u of ["/", "/pipeline", `/businesses/${lupe}`]) after[u] = await grab(u);
+for (const u of ["/", "/pipeline", "/clients", `/businesses/${lupe}`]) after[u] = await grab(u);
 if (!after["/pipeline"].includes(`$${(marker.paying + marker.month).toLocaleString("en-US")} a month`)) throw new Error("Sample prices changed: update marker.paying");
 const css = (await page.evaluate(async () => (await Promise.all([...document.querySelectorAll("link[rel=stylesheet]")].map((l) => fetch(l.href).then((r) => r.text())))).join("\n"))).replace(/@font-face\s*{[^}]*}/g, "").replaceAll("Instrument Sans Variable", "Instrument Sans");
 await browser.close();
@@ -86,7 +86,7 @@ const js = await build({
 });
 const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 const safe = (s) => s.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
-const data = JSON.stringify({ screens, after, sites, lupe, marigold, marker, today, validUntil }).replace(/</g, "\\u003c");
+const data = JSON.stringify({ screens, after, sites, lupe, marigold, bright, valley, marker, today, validUntil }).replace(/</g, "\\u003c");
 fs.writeFileSync(out, `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Client platform preview</title>
 <meta name="claude:search" content="A tap-through preview of a client management platform for a small web design studio. Walk through a daily to-do screen, a sales pipeline, client records, a working website builder and a proposal a client can accept. All businesses shown are made up.">

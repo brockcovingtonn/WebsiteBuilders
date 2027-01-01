@@ -2,12 +2,14 @@ import "server-only";
 import { cache } from "react";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
+import { DEFAULT_STEPS } from "./care";
 import type { Stage } from "./db/schema";
 
 export const SETTINGS = {
   companyName: "Your Studio",
   postalAddress: "",
   proposalTerms: "",
+  launchSteps: DEFAULT_STEPS,
 } as const;
 export type Settings = { -readonly [K in keyof typeof SETTINGS]: string };
 

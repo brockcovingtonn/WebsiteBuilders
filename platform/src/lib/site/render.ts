@@ -229,8 +229,10 @@ function mark(id){document.querySelectorAll("[data-section]").forEach(function(s
 document.addEventListener("click",function(e){var a=e.target.closest("a");if(a)e.preventDefault();var s=e.target.closest("[data-section]");parent.postMessage({select:s?s.dataset.section:null},"*")});
 parent.postMessage({ready:true},"*");`;
 
-export function renderSite(doc: SiteDoc, opts: { editing?: boolean; index?: boolean } = {}) {
+export function renderSite(doc: SiteDoc, opts: { editing?: boolean; index?: boolean; url?: string } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(doc.metaTitle || doc.businessName)}</title><meta name="description" content="${attr(doc.metaDescription)}">${
     opts.index ? "" : '<meta name="robots" content="noindex,nofollow">'
+  }${
+    opts.url ? `<link rel="canonical" href="${attr(opts.url)}"><meta property="og:url" content="${attr(opts.url)}">` : ""
   }<link id="fonts" rel="stylesheet" href="${attr(fontsUrl(doc))}"><style id="css">${siteCss(doc)}</style></head><body>${siteBody(doc)}${opts.editing ? `<script>${EDIT_SCRIPT}</script>` : ""}</body></html>`;
 }

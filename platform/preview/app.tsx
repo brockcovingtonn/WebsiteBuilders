@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Finder } from "@/components/finder";
 import { Builder } from "@/components/builder";
+import { ClientPage } from "@/components/client-page";
 import { ProposalAnswer } from "@/components/proposal-answer";
 import { ProposalEditor } from "@/components/proposal-editor";
 import { ProposalView } from "@/components/proposal-view";
@@ -13,7 +14,7 @@ import { hooks } from "./stubs";
 
 /** Screens saved from the real platform, plus the parts that run for real here: the builder and proposals. */
 type Site = { id: string; businessId: string; business: string; doc: SiteDoc };
-type Data = { screens: Record<string, string>; after: Record<string, string>; sites: Site[]; lupe: string; marigold: string; marker: { once: number; month: number; paying: number }; today: string; validUntil: string };
+type Data = { screens: Record<string, string>; after: Record<string, string>; sites: Site[]; lupe: string; marigold: string; bright: string; valley: string; marker: { once: number; month: number; paying: number }; today: string; validUntil: string };
 declare const PREVIEW: Data;
 const D = PREVIEW;
 const COMPANY = "Your Studio";
@@ -29,6 +30,9 @@ const STOPS: [path: string, title: string, text: string][] = [
   [`/s/${site(D.marigold).id}`, "What the client sees", "Their sample on a private link, with your changes."],
   ["/proposal", "Write a proposal", "This works too. Put in two prices, then tap Finish."],
   ["/client-proposal", "The client says yes", "What they get on their phone. Type a name and accept."],
+  ["/launch", "Launch checklist", "It starts by itself after a yes. Tick a step, then scroll down for the rest."],
+  ["/clients", "Your clients", "Plans, change requests and renewal dates in one place."],
+  ["/client-page", "Their private page", "What a client uses after launch. Try asking for a change."],
   ["/", "Back to your day", "An accepted proposal turns into a client and a reminder."],
 ];
 
@@ -39,6 +43,10 @@ function App() {
   const [sent, setSent] = useState<ProposalEdit>(() => ({ title: "A new website for Lupe's Yard & Garden", intro: "Hi Lupe, here is what we would do for Lupe's Yard & Garden, and what it costs.", items: startingItems(null), terms: "", validUntil: D.validUntil }));
   const [finished, setFinished] = useState(false);
   const [answer, setAnswer] = useState<{ yes: boolean; name: string } | null>(null);
+  const [asks, setAsks] = useState<React.ComponentProps<typeof ClientPage>["requests"]>([
+    { id: "2", body: "We're closed the first Friday of next month for training. Can you put that on the site?", photos: [], status: "new", reply: null, sent: "Today" },
+    { id: "1", body: "Please change Friday hours to 8 am to 1 pm.", photos: [], status: "done", reply: "Done. Friday now says 8 am to 1 pm.", sent: "Last week" },
+  ]);
   const docs = useRef(new Map(D.sites.map((s) => [s.id, s.doc])));
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -60,7 +68,8 @@ function App() {
       const href = a.getAttribute("href") ?? "";
       if (href.startsWith("#") || (/^https?:/.test(href) && !href.includes("example"))) return;
       e.preventDefault();
-      if (has(href)) go(href);
+      if (href.startsWith("/c/") && path === `/businesses/${D.bright}`) go("/client-page");
+      else if (has(href)) go(href);
       else say("This part needs the live platform.");
       return;
     }
@@ -82,6 +91,11 @@ function App() {
     if (kind === "builder") {
       const s = D.sites.find((x) => x.id === id)!;
       return <div data-live><Builder key={id} site={{ id, name: s.business, doc: docs.current.get(id)!, revision: 1 }} business={{ id: s.businessId, name: s.business }} images={[]} aiReady={false} note="" onChange={(d) => docs.current.set(id, d)} /></div>;
+    }
+    if (kind === "live") return <iframe title="Live site" srcDoc={renderSite(docs.current.get(id)!)} sandbox="allow-same-origin" className="h-[calc(100dvh-5.5rem)] w-full bg-white" />;
+    if (path === "/client-page") {
+      const send = async (body: string, photos: string[]) => { setAsks((l) => [{ id: String(l.length + 1), body: body + (photos.length ? `\n(${photos.length} ${photos.length === 1 ? "photo" : "photos"} added)` : ""), photos: [], status: "new", reply: null, sent: "Just now" }, ...l]); return {}; };
+      return <div data-live><ClientPage token="" business="Bright Smile Family Dental" company={COMPANY} live={{ href: `/live/${site(D.bright).id}`, label: "brightsmile.example" }} sample={null} steps={[]} requests={asks} plan={{ name: "Growth", monthly: 250, renews: null, domain: "brightsmile.example", domainRenews: null }} photos send={send} finish={async () => ({})} /></div>;
     }
     if (kind === "s") {
       const s = D.sites.find((x) => x.id === id)!;
@@ -116,7 +130,8 @@ function App() {
         </main>
       );
     }
-    return <Screen key={path + !!answer?.yes} html={screen(path, answer?.yes ? totals(sent.items) : null)} />;
+    const shown = path !== "/launch" ? path : `/businesses/${answer?.yes ? D.lupe : D.valley}`;
+    return <Screen key={shown + !!answer?.yes} html={screen(shown, answer?.yes ? totals(sent.items) : null)} />;
   };
 
   const [, title, text] = STOPS[stop];
@@ -138,13 +153,13 @@ function App() {
 const key = (path: string) => (D.screens[path] ? path : path.startsWith("/inquiries") ? "/inquiries" : path);
 function has(href: string) {
   const [, kind, id] = href.split("/");
-  return !!D.screens[key(href)] || ((kind === "builder" || kind === "s") && D.sites.some((s) => s.id === id)) || href === "/proposal";
+  return !!D.screens[key(href)] || ((kind === "builder" || kind === "s" || kind === "live") && D.sites.some((s) => s.id === id)) || href === "/proposal";
 }
 function screen(path: string, accepted: { once: number; month: number } | null) {
   if (!accepted || !D.after[path]) return D.screens[key(path)];
   // The saved "after" screens carry marker prices; put in the ones typed here.
   const m = D.marker;
-  return D.after[path].replaceAll(dollars(m.paying + m.month), dollars(m.paying + accepted.month)).replaceAll(dollars(m.once), dollars(accepted.once)).replaceAll(dollars(m.month), dollars(accepted.month));
+  return D.after[path].replaceAll(dollars(m.paying + m.month), dollars(m.paying + accepted.month)).replaceAll(dollars(m.once), dollars(accepted.once)).replaceAll(dollars(m.month), dollars(accepted.month)).replaceAll(`"${m.once}"`, `"${accepted.once}"`).replaceAll(`"${m.month}"`, `"${accepted.month}"`);
 }
 const Screen = ({ html }: { html: string }) => <div dangerouslySetInnerHTML={{ __html: html }} />;
 

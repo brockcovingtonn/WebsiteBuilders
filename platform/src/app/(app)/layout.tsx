@@ -3,6 +3,7 @@ import { logout } from "@/app/auth-actions";
 import { ActionButton } from "@/components/bits";
 import { Nav } from "@/components/nav";
 import { requireUser } from "@/lib/auth";
+import { newRequests } from "@/lib/clients";
 import { getSettings, today } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 import { hasSample } from "@/lib/sample";
@@ -11,11 +12,12 @@ import { removeSampleData } from "./sample-actions";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const db = await getDb();
-  const [{ companyName }, [fresh], [due], sample] = await Promise.all([
+  const [{ companyName }, [fresh], [due], sample, asks] = await Promise.all([
     getSettings(),
     db.select({ n: count() }).from(schema.inquiries).where(eq(schema.inquiries.status, "new")),
     db.select({ n: count() }).from(schema.businesses).where(and(lte(schema.businesses.followUpOn, today()), notInArray(schema.businesses.stage, ["lost", "not_a_fit"]))),
     hasSample(),
+    newRequests(),
   ]);
   return (
     <div className="md:grid md:min-h-dvh md:grid-cols-[13.5rem_1fr]">
@@ -25,6 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           items={[
             { href: "/", label: "Today", count: due.n },
             { href: "/pipeline", label: "Pipeline" },
+            { href: "/clients", label: "Clients", count: asks },
             { href: "/inquiries", label: "Inquiries", count: fresh.n },
             { href: "/find", label: "Find businesses" },
             { href: "/businesses", label: "Businesses" },

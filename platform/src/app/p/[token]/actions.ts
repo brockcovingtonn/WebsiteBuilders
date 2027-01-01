@@ -2,6 +2,7 @@
 import { and, eq, gte } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/auth-actions";
+import { startLaunch } from "@/lib/clients";
 import { allow } from "@/lib/auth";
 import { logActivity, STAGE_LABEL, today } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
@@ -39,6 +40,7 @@ export async function answerProposal(token: string, revision: number, answer: "a
     return true;
   });
   if (!done) return ENDED;
+  if (answer === "accepted") await startLaunch(business.id);
   await logActivity({
     businessId: business.id,
     kind: "feedback",

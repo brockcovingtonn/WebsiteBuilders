@@ -2,15 +2,16 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { newToken } from "./auth";
 import { today } from "./data";
+import { DEFAULT_STEPS, parseSteps } from "./care";
 import { addDays } from "./dates";
 import { getDb, schema } from "./db";
-import type { ProposalStatus, Stage } from "./db/schema";
+import type { ProposalStatus, RequestStatus, Stage } from "./db/schema";
 import type { ProposalItem } from "./proposal";
 import { scoreBusiness, type SiteAudit } from "./scoring";
 import { emptyItem, type SiteDoc } from "./site/doc";
 import { buildStarter } from "./site/starter";
 
-const { activities, businesses, inquiries, proposals, shares, sites, siteVersions } = schema;
+const { activities, businesses, inquiries, launchSteps, proposals, requests, shares, sites, siteVersions } = schema;
 
 export async function hasSample() {
   const db = await getDb();
@@ -47,6 +48,8 @@ type Example = {
   viewed?: [times: number, daysAgo: number];
   proposal?: { status: ProposalStatus; items: ProposalItem[]; sent?: number; views?: number; by?: string };
   log?: Event[];
+  /** Clients only. Steps are how many from the top of the checklist are done. */
+  care?: { steps: number; plan: string; live?: boolean; domain?: string; renews?: [plan: number, domain: number]; asks?: [daysAgo: number, body: string, status: RequestStatus, reply?: string][] };
 };
 
 const NONE: NonNullable<Example["audit"]> = ["none", 60, "No website listed"];
@@ -81,8 +84,8 @@ const EXAMPLES: Example[] = [
     name: "Lupe's Yard & Garden", category: "Landscaping", city: "Sherman Oaks", stage: "good_fit", n: 4, license: "99000004", contact: ["Lupe Ortega", "Owner"], audit: NONE, site: () => {},
   },
   { name: "Corner Chair Barbers", category: "Barber shop", city: "Burbank", stage: "contacted", n: 5, audit: SOCIAL, site: (d) => hours(d, [["Tuesday to Saturday", "10 am to 7 pm"]]), log: [[7, "outreach", "Messaged on social media\n\nSent a link to the sample."]] },
-  { name: "Bright Smile Family Dental", category: "Dentist", city: "Encino", stage: "client", n: 6, contact: ["Dr. Priya Nair", "Dentist"], email: true, website: "https://brightsmile.example", audit: ["ok", 30, "Website has some problems", ["Slow to respond (5.2 seconds)", "Phone number can't be tapped to call"]], fees: [900, 250], follow: [12, "Ask how the new booking page is going"], site: (d) => hours(d, [["Monday to Thursday", "8 am to 5 pm"], ["Friday", "8 am to 1 pm"]]), proposal: { status: "accepted", items: offer(900, 250), sent: 24, views: 5, by: "Priya Nair" }, log: [[22, "feedback", "Priya Nair accepted the proposal: A new website for Bright Smile Family Dental."], [10, "note", "Site is live. Old domain moved over without any trouble."]] },
-  { name: "Valley Spark Electric", category: "Electrician", city: "Tarzana", stage: "client", n: 7, license: "99000007", contact: ["Tom Reyes", "Owner"], email: true, audit: NONE, fees: [500, 150], site: () => {}, follow: [-1, "Send this month's invoice"], log: [[40, "note", "First client! Came from a neighbor of Ray's."]] },
+  { name: "Bright Smile Family Dental", category: "Dentist", city: "Encino", stage: "client", n: 6, contact: ["Dr. Priya Nair", "Dentist"], email: true, website: "https://brightsmile.example", audit: ["ok", 30, "Website has some problems", ["Slow to respond (5.2 seconds)", "Phone number can't be tapped to call"]], fees: [900, 250], care: { steps: 99, plan: "Growth", live: true, domain: "brightsmile.example", renews: [341, 23], asks: [[0, "We're closed the first Friday of next month for training. Can you put that on the site?", "new"], [6, "Please change Friday hours to 8 am to 1 pm.", "done", "Done. Friday now says 8 am to 1 pm."]] }, site: (d) => hours(d, [["Monday to Thursday", "8 am to 5 pm"], ["Friday", "8 am to 1 pm"]]), proposal: { status: "accepted", items: offer(900, 250), sent: 24, views: 5, by: "Priya Nair" }, log: [[22, "feedback", "Priya Nair accepted the proposal: A new website for Bright Smile Family Dental."], [10, "site", "Put the site live"], [10, "note", "Old web address moved over without any trouble."], [6, "feedback", "Asked for a change: Please change Friday hours to 8 am to 1 pm."], [0, "feedback", "Asked for a change: We're closed the first Friday of next month for training. Can you put that on the site?"]] },
+  { name: "Valley Spark Electric", category: "Electrician", city: "Tarzana", stage: "client", n: 7, license: "99000007", contact: ["Tom Reyes", "Owner"], email: true, audit: NONE, fees: [500, 150], site: () => {}, care: { steps: 4, plan: "Starter", asks: [[2, "My daughter took some good photos of the van. I'll send them this week.", "doing"]] }, log: [[12, "note", "Said yes on the phone. Came from a neighbor of Ray's."]] },
   { name: "Second Spring Vintage", category: "Vintage store", city: "Studio City", stage: "good_fit", n: 8, email: true, audit: SOCIAL },
   { name: "Hilltop Tax & Books", category: "Tax services", city: "Woodland Hills", stage: "found", n: 9, email: true, website: "http://hilltoptax.example", audit: ["ok", 47, "Website has clear problems", ["Not set up for phones", "Built with outdated page code", "No description for search results"]] },
   { name: "Iron Poppy Fitness", category: "Gym", city: "Canoga Park", stage: "found", n: 10, website: "http://ironpoppy.example", audit: ["broken", 58, "Website doesn't load"] },
@@ -117,16 +120,21 @@ export async function addSample(userId: string) {
         .values({
           ...facts, origin: "manual", sample: true, name: e.name, category: e.category, website: e.website ?? null, city: e.city, region: "CA", stage: e.stage, score, scoreReasons: reasons, auditedAt: audit ? back(10) : null, websiteKnown: !!audit,
           contactName: e.contact?.[0], contactRole: e.contact?.[1], details: e.details, setupFee: e.fees?.[0], monthlyFee: e.fees?.[1], followUpOn: e.follow ? addDays(day, e.follow[0]) : null, followUpNote: e.follow?.[1], createdAt: back(45),
+          ...(e.care && { plan: e.care.plan, clientToken: newToken(24), domain: e.care.domain, domainSeenAt: e.care.domain ? back(0) : null, renewalDate: e.care.renews ? addDays(day, e.care.renews[0]) : null, domainRenewsOn: e.care.renews ? addDays(day, e.care.renews[1]) : null }),
         })
         .returning();
       for (const [ago, kind, body] of e.log ?? []) await tx.insert(activities).values({ businessId: b.id, userId: kind === "feedback" ? null : userId, kind, body, createdAt: back(ago) });
       if (e.site) {
         const doc = buildStarter({ business: b, pages: [], extra: "", logo: "", photos: [] });
         e.site(doc);
-        const [site] = await tx.insert(sites).values({ businessId: b.id, name: `${e.name} sample`, doc, updatedAt: back(4) }).returning();
+        const [site] = await tx.insert(sites).values({ businessId: b.id, name: `${e.name} sample`, doc, updatedAt: back(e.care?.live ? 6 : 4), ...(e.care?.live && { liveDoc: doc, liveRevision: 1, liveAt: back(10) }) }).returning();
         await tx.insert(siteVersions).values({ siteId: site.id, label: "First draft", doc, createdAt: back(8) });
         await tx.insert(activities).values({ businessId: b.id, userId, kind: "site", body: "Created a sample site from their listing", createdAt: back(10) });
         if (e.stage !== "good_fit") await tx.insert(shares).values({ siteId: site.id, token: newToken(24), expiresAt: new Date(now + 30 * 86_400_000), views: e.viewed?.[0] ?? 0, lastViewedAt: e.viewed ? back(e.viewed[1]) : null, createdAt: back(8) });
+      }
+      if (e.care) {
+        await tx.insert(launchSteps).values(parseSteps(DEFAULT_STEPS).map((s, position) => ({ businessId: b.id, position, ...s, doneAt: position < e.care!.steps ? back(10) : null })));
+        for (const [ago, body, status, reply] of e.care.asks ?? []) await tx.insert(requests).values({ businessId: b.id, body, status, reply, closedAt: status === "done" ? back(ago - 1) : null, createdAt: back(ago) });
       }
       const p = e.proposal;
       if (p) {

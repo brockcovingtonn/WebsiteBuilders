@@ -11,6 +11,8 @@ export type Signals = {
   /** Last day the client opened a sample, if they have. */
   sampleSeen: string | null;
   proposal: { status: ProposalStatus; seen: boolean; sentOn: string | null; validUntil: string } | null;
+  /** For clients: open change requests, the next launch step, and whether their site is live. */
+  care?: { requests: number; step: string | null; live: boolean };
   /** Last day anything happened with them. */
   lastTouch: string;
 };
@@ -50,6 +52,10 @@ export function nextStep(s: Signals, today: string): NextStep {
       if (p.validUntil < today) return go("The proposal ran out. Ask if they still want it");
       if (p.seen) return quiet >= 2 ? go("They read the proposal. Ask if they have questions") : wait("They read the proposal. Give them a day or two");
       return daysBetween(p.sentOn ?? s.lastTouch, today) >= 3 ? go("They haven't opened the proposal. Check they got it") : wait("Waiting for them to open the proposal");
+    case "client":
+      if (s.care?.requests) return go(s.care.requests === 1 ? "Answer their change request" : `Answer ${s.care.requests} change requests`);
+      if (s.care?.step) return go(`To launch: ${s.care.step}`);
+      return wait(s.care?.live ? "Their site is live. Nothing is waiting" : "Put their site live");
     default:
       return wait("Nothing planned");
   }

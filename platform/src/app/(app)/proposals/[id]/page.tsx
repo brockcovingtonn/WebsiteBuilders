@@ -26,7 +26,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         <div className="max-w-2xl">
           <div className="panel mb-8 space-y-4 p-5">
             <p className="font-medium">
-              {p.status === "accepted" ? `${p.answeredBy} accepted this on ${day(p.answeredAt!)}.` : p.status === "declined" ? `They said no on ${day(p.answeredAt!)}.` : p.status === "withdrawn" ? "Replaced by a newer proposal." : ended ? "This ran out before they answered." : p.views ? `They've opened it ${p.views} ${p.views === 1 ? "time" : "times"}, last ${ago(p.lastViewedAt!).toLowerCase()}.` : "Send them this link. They haven't opened it yet."}
+              {p.status === "accepted" ? `${p.answeredBy} accepted this on ${day(p.answeredAt!)}.` : p.status === "declined" ? `They said no on ${day(p.answeredAt!)}.` : p.status === "withdrawn" ? "Replaced by a newer proposal." : ended ? "This ran out before they answered." : p.views ? `They've opened it ${p.views} ${p.views === 1 ? "time" : "times"}, last ${ago(p.lastViewedAt!, true)}.` : "Send them this link. They haven't opened it yet."}
             </p>
             {p.status === "sent" && <><CopyField value={proposalUrl(p.token)} /><p className="text-sm text-soft">Anyone with the link can read and accept it. If they have a sample link, a button there opens this too.</p></>}
             {p.status !== "accepted" && (

@@ -45,6 +45,13 @@ export default async function Settings() {
         </SaveForm>
       </section>
       <section>
+        <h2>Launch checklist</h2>
+        <p className="mt-1 text-soft">What every new client starts with. One step per line. Start a line with “Client:” when it&apos;s theirs to do, and it shows on their private page.</p>
+        <SaveForm action={saveSettings} className="mt-3 space-y-3">
+          <label className="block"><span className="sr-only">Steps</span><textarea name="launchSteps" rows={13} className="field" defaultValue={settings.launchSteps} /><span className="mt-1 block text-sm text-soft">Changes apply to clients who start after you save.</span></label>
+        </SaveForm>
+      </section>
+      <section>
         <h2>Team</h2>
         <ul className="panel mt-3 divide-y divide-line">{team.map((t) => <li key={t.id} className="px-4 py-3"><span className="font-medium">{t.name}</span> <span className="text-soft">{t.email}</span></li>)}</ul>
         <SaveForm action={inviteTeammate} submit="Create invitation link" className="mt-4 space-y-3">
