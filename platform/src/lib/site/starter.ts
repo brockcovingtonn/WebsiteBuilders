@@ -118,6 +118,7 @@ export function buildStarter(input: StarterInput): SiteDoc {
   ];
 
   if (!contact.hours.length) toConfirm.push("Opening hours");
+  if (contact.license && !b.address) toConfirm.push("The business name. The state often lists owners last name first");
   if (contact.license) toConfirm.push(`That contractor license #${contact.license} is theirs. It's shown at the bottom of the page`);
   else if (b.region === "CA" && CONTRACTOR.test(b.category ?? "")) toConfirm.push("Their contractor license number. California requires licensed contractors to show it in advertising");
   if (!contact.phone) toConfirm.push("Phone number");

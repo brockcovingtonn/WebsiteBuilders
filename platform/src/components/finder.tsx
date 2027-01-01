@@ -28,7 +28,7 @@ export function Finder({ defaultArea, list, start = "all" }: { defaultArea: stri
     if (res.ok && res.kept) return router.push(`/businesses?search=${res.searchId}`);
     setBusy(false);
     if (!res.ok) setError(res.error);
-    else if (licensed) setError(res.scanned ? `None of the ${res.scanned.toLocaleString()} contractors there hold a current license in those trades. Try a wider distance or more trades.` : `No contractors on the list there. It covers ${list.counties.join(" and ")} County.`);
+    else if (licensed) setError(res.scanned ? `None of the ${res.scanned.toLocaleString()} contractors there hold a current license in those trades. Try a wider distance, or add a file with more trades.` : `No contractors on the list there. It covers ${list.counties.join(" and ")} County.`);
     else setError(`Looked at ${res.scanned.toLocaleString()} listings and none matched. Try a wider distance or more kinds of business.`);
   }
 
@@ -75,7 +75,7 @@ export function Finder({ defaultArea, list, start = "all" }: { defaultArea: stri
   );
 }
 
-const PORTAL = "https://www.cslb.ca.gov/OnlineServices/DataPortal/ContractorList";
+const PORTAL = "https://www.cslb.ca.gov/OnlineServices/DataPortal/";
 
 /** Loads and describes the state's license list. */
 function ContractorList({ list }: { list: ListState }) {
@@ -83,6 +83,9 @@ function ContractorList({ list }: { list: ListState }) {
   const [counties, setCounties] = useState(list.counties);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const picker = (label: string, accept: string) => (
+    <label className={`btn ${list.kept ? "btn-quiet" : ""} w-fit cursor-pointer focus-within:outline-2 focus-within:outline-offset-2`}>{label}<input type="file" accept={accept} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void load(f); }} /></label>
+  );
   const loading = list.status === "loading" || sending;
 
   useEffect(() => {
@@ -103,22 +106,32 @@ function ContractorList({ list }: { list: ListState }) {
     router.refresh();
   }
 
-  if (loading) return <p role="status" className="note">Loading the state&apos;s list. It can take several minutes, and you can leave this page while it works.</p>;
+  if (loading) return <p role="status" className="note">Loading the list. {sending ? "Keep this page open." : "It takes a few minutes, and you can leave this page while it works."}</p>;
   const form = (
-    <div className="space-y-3">
-      <fieldset>
-        <legend className="label">Counties to keep</legend>
-        <div className="grid grid-cols-2 gap-x-4">
-          {COUNTIES.map((c) => (
-            <label key={c} className="flex min-h-9 items-center gap-2.5"><input type="checkbox" className="size-4 accent-leaf" checked={counties.includes(c)} onChange={(e) => setCounties(e.target.checked ? [...counties, c] : counties.filter((x) => x !== c))} />{c}</label>
-          ))}
-        </div>
-      </fieldset>
-      <button type="button" className={list.kept ? "btn btn-quiet" : "btn"} disabled={!counties.length} onClick={() => load()}>{list.kept ? "Load the latest list" : "Load the contractor list"}</button>
+    <div className="space-y-4">
+      <ol className="list-decimal space-y-1 pl-5 text-sm">
+        <li>Open <a className="link" href={`${PORTAL}ListByCounty`} target="_blank" rel="noreferrer">the state&apos;s free download page</a>.</li>
+        <li>Pick up to 10 trades and your county, then tap Download.</li>
+        <li>Come back and choose the file it saved.</li>
+      </ol>
+      {picker("Choose the county file", ".xlsx,.xls")}
+      <p className="text-sm text-soft">Each file adds to what you have, so repeat it for more trades or counties.</p>
       <details className="text-sm">
-        <summary className="font-medium">Load it from a file instead</summary>
-        <p className="mt-2 text-soft">Use this if loading keeps failing. On <a className="link" href={PORTAL} target="_blank" rel="noreferrer">the state&apos;s page</a>, download License Master as CSV, then choose it here.</p>
-        <input type="file" accept=".csv,text/csv" aria-label="License Master file" className="mt-2 block w-full text-sm" disabled={!counties.length} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void load(f); }} />
+        <summary className="font-medium">Load all of California instead</summary>
+        <div className="mt-2 space-y-3">
+          <p className="text-soft">This covers every trade, but the file is about 80 MB and the state&apos;s website often cuts it short. It replaces what you have with the counties ticked here.</p>
+          <fieldset>
+            <legend className="label">Counties to keep</legend>
+            <div className="grid grid-cols-2 gap-x-4">
+              {COUNTIES.map((c) => (
+                <label key={c} className="flex min-h-9 items-center gap-2.5"><input type="checkbox" className="size-4 accent-leaf" checked={counties.includes(c)} onChange={(e) => setCounties(e.target.checked ? [...counties, c] : counties.filter((x) => x !== c))} />{c}</label>
+              ))}
+            </div>
+          </fieldset>
+          <button type="button" className="btn btn-quiet" disabled={!counties.length} onClick={() => load()}>Try it automatically</button>
+          <p className="text-soft">Or download License Master as CSV from <a className="link" href={`${PORTAL}ContractorList`} target="_blank" rel="noreferrer">this page</a> and choose it here.</p>
+          {picker("Choose the CSV file", ".csv,text/csv")}
+        </div>
       </details>
     </div>
   );
@@ -128,11 +141,11 @@ function ContractorList({ list }: { list: ListState }) {
       {list.kept ? (
         <>
           <p className="text-sm text-soft">{list.kept.toLocaleString()} contractors in {list.counties.join(" and ")} County, loaded {ago(new Date(list.loadedAt!)).toLowerCase()}. Results leave out licenses that are expired or suspended.</p>
-          <details><summary className="text-sm font-medium">Update the list</summary><div className="mt-3">{form}</div></details>
+          <details><summary className="text-sm font-medium">Add trades or update</summary><div className="mt-3">{form}</div></details>
         </>
       ) : (
         <>
-          <p className="text-soft">California publishes every licensed contractor, with their trade, phone number and how long they&apos;ve been licensed. Load it once, then search it by area and trade.</p>
+          <p className="text-soft">California publishes every licensed contractor, with their trade, phone number and how long they&apos;ve been licensed. Load the trades you want once, then search them by area.</p>
           {form}
         </>
       )}

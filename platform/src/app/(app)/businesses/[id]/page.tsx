@@ -191,7 +191,7 @@ function License({ no, c, loaded, sample }: { no: string; c: Contractor | null; 
       {c ? (
         <>
           <dl className="mt-2 grid grid-cols-[7.5rem_1fr] gap-x-3 gap-y-1 text-sm">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-soft">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>
-          <p className="mt-2 text-sm text-soft">The mailing address may be a home, so it stays off their sample site.</p>
+          <p className="mt-2 text-sm text-soft">The mailing address may be a home, so it stays off their sample site.{c.entity === "Sole Owner" && " Sole owners are often listed last name first."}</p>
         </>
       ) : loaded && !sample && <p className="mt-1 text-sm text-soft">Not on the state list you loaded. Check it before you rely on it.</p>}
       {!sample && <a className="link mt-2 inline-block text-sm" href={`https://www.cslb.ca.gov/OnlineServices/CheckLicenseII/LicenseDetail.aspx?LicNum=${encodeURIComponent(no)}`} target="_blank" rel="noreferrer">Check it with the state</a>}

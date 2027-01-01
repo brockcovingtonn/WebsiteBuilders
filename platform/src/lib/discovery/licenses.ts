@@ -3,7 +3,7 @@
 /** License classes offered in the finder. Labels double as the business type, so they match a design in site/trades.ts. */
 export const CLASSES: readonly (readonly [code: string, label: string])[] = [
   ["C36", "Plumbing"], ["C20", "Heating and air conditioning"], ["C10", "Electrical"], ["C39", "Roofing"], ["B", "General contractor"], ["B2", "Home remodeling"],
-  ["C27", "Landscaping"], ["C49", "Tree service"], ["C53", "Swimming pool contractor"], ["C33", "Painting contractor"], ["C15", "Flooring contractor"], ["C54", "Tile contractor"],
+  ["C27", "Landscaping"], ["C49", "Tree service"], ["C53", "Swimming pool contractor"], ["D35", "Pool cleaning and repair"], ["C33", "Painting contractor"], ["C15", "Flooring contractor"], ["C54", "Tile contractor"],
   ["C8", "Concrete contractor"], ["C29", "Masonry contractor"], ["C13", "Fencing contractor"], ["C6", "Cabinet and millwork contractor"], ["C9", "Drywall contractor"], ["C17", "Glass contractor"],
   ["C46", "Solar contractor"], ["C28", "Lock and security contractor"], ["D28", "Door and gate contractor"],
 ];
@@ -23,6 +23,9 @@ export const CONTRACTOR = /contract|plumb|electric|hvac|heating|roof|remodel|lan
 /** The file's columns in order. The state has at times sent the file without its header row. */
 const COLUMNS = ["LicenseNo", "LastUpdate", "BusinessName", "BUS-NAME-2", "FullBusinessName", "MailingAddress", "City", "State", "County", "ZIPCode", "country", "BusinessPhone", "BusinessType", "IssueDate", "ReissueDate", "ExpirationDate", "InactivationDate", "ReactivationDate", "PendingSuspension", "PendingClassRemoval", "PendingClassReplace", "PrimaryStatus", "SecondaryStatus", "Classifications(s)", "AsbestosReg", "WorkersCompCoverageType"];
 const REQUIRED = ["LicenseNo", "BusinessName", "County", "ZIPCode", "BusinessPhone", "ExpirationDate", "PrimaryStatus", "Classifications(s)"];
+
+/** The county download uses different names for the same columns. */
+const ALIAS: Record<string, string> = { LicenseNumber: "LicenseNo", Address: "MailingAddress", "ZIP Code": "ZIPCode", PhoneNumber: "BusinessPhone", "Classification(s)": "Classifications(s)", Status: "PrimaryStatus" };
 
 export class ListProblem extends Error {}
 
@@ -78,7 +81,7 @@ export type LicenseRow = {
 
 /** Works out which column is which from the first row; `skip` says whether that row was a header. */
 export function readHeader(first: string[]): { at: Map<string, number>; skip: boolean } {
-  const names = first.map((c) => c.trim());
+  const names = first.map((c) => ALIAS[c.trim()] ?? c.trim());
   if (names[0] === "LicenseNo" || names.includes("LicenseNo")) {
     const at = new Map(names.map((n, i) => [n, i]));
     const missing = REQUIRED.filter((c) => !at.has(c));
@@ -140,7 +143,8 @@ export const isCurrent = (l: { status: string; expiresOn: string | null }, today
 export const phoneKey = (p: string | null | undefined) => (p ?? "").replace(/\D/g, "").slice(-10);
 const FILLER = /\b(inc|incorporated|llc|corp|corporation|co|company|ltd|lp|llp|dba|the|and|of)\b/g;
 const words = (name: string) => name.toLowerCase().replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ").replace(FILLER, " ").trim().split(/\s+/).filter(Boolean);
-export const nameKey = (name: string) => words(name).join("");
+/** Word order is ignored, because the state lists sole owners last name first. */
+export const nameKey = (name: string) => words(name).sort().join("");
 /** Words that say what a contractor does rather than who they are. */
 const GENERIC = /^(plumbing|plumber|heating|cooling|air|conditioning|hvac|ac|electric|electrical|roofing|construction|builders?|building|contractors?|contracting|services?|general|home|homes|remodeling|landscap(e|ing)|paint(ing)?|pools?|concrete|floor(ing|s)?|solar|design|group|systems?|repair|drain|rooter|fence|tile|tree|los|angeles|valley|california|socal|san|fernando)$/;
 

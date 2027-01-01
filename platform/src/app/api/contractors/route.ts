@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   // Both types make a browser ask permission first, so other sites can't send this.
   if (!file && !req.headers.get("content-type")?.startsWith("application/json")) return fail("Expected a file.", 415);
   const counties = (new URL(req.url).searchParams.get("counties") ?? "").split(",");
-  if (!COUNTIES.some((c) => counties.includes(c))) return fail("Pick at least one county.", 422);
+  if (!file && !COUNTIES.some((c) => counties.includes(c))) return fail("Pick at least one county.", 422);
   const state = await beginLoad(counties);
   if (!state) return fail("The list is already loading.", 409);
   if (!file) {

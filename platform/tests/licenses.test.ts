@@ -1,13 +1,42 @@
+import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { joinListings } from "@/lib/discovery/contractors";
 import type { Contractor } from "@/lib/db/schema";
 import { CLASSES, classLabel, csvRows, isCurrent, properName, readHeader, sameBusiness, toLicense } from "@/lib/discovery/licenses";
+import { xlsxRows } from "@/lib/discovery/xlsx";
 import { tradeFor } from "@/lib/site/trades";
 
 const HEADER = "LicenseNo,LastUpdate,BusinessName,BUS-NAME-2,FullBusinessName,MailingAddress,City,State,County,ZIPCode,country,BusinessPhone,BusinessType,IssueDate,ReissueDate,ExpirationDate,InactivationDate,ReactivationDate,PendingSuspension,PendingClassRemoval,PendingClassReplace,PrimaryStatus,SecondaryStatus,Classifications(s),AsbestosReg,WorkersCompCoverageType";
 const ROW = '99000001,12/01/2026,"ACE ROOTER, INC",,"ACE ROOTER, INC",12 ELM ST #B,VAN NUYS,CA,Los Angeles,91401-1234,,(818) 555 0100,Corporation,03/04/1998,,03/31/2028,,,,,,CLEAR,,C36| C-20 |B-2,,Exempt';
 async function* pieces(text: string, size: number) { for (let i = 0; i < text.length; i += size) yield text.slice(i, i + size); }
 const parse = async (text: string, size = 7) => { const out: string[][] = []; for await (const r of csvRows(pieces(text, size))) out.push(r); return out; };
+
+/** A small zip archive, just enough for the reader. */
+function zip(files: Record<string, string>) {
+  const parts: Buffer[] = [];
+  const index: Buffer[] = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = deflateRawSync(text);
+    const local = Buffer.alloc(30 + name.length);
+    local.writeUInt16LE(name.length, 26);
+    local.write(name, 30);
+    const entry = Buffer.alloc(46 + name.length);
+    entry.writeUInt16LE(8, 10);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(at, 42);
+    entry.write(name, 46);
+    parts.push(local, data);
+    index.push(entry);
+    at += local.length + data.length;
+  }
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", 0, "latin1");
+  end.writeUInt16LE(index.length, 10);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, ...index, end]);
+}
 
 describe("the state's contractor list", () => {
   it("reads rows however the download is split up", async () => {
@@ -28,6 +57,14 @@ describe("the state's contractor list", () => {
     expect(toLicense(row, at)?.classes).toEqual(["C36", "C20", "B2"]);
     expect(() => readHeader(["<html>"])).toThrow(/License Master/);
     expect(() => readHeader(["LicenseNo", "Name"])).toThrow(/columns are missing/);
+  });
+  it("reads the county download, an Excel table with its own column names", () => {
+    const strings = ["LicenseNumber", "BusinessName", "ZIP Code", "County", "PhoneNumber", "ExpirationDate", "Classification(s)", "Status", "DELGADO &amp; SON", " C-61/D-35 | B", " CLEAR", "Los Angeles"];
+    const cell = (ref: string, n: number | null) => (n === null ? `<x:c r="${ref}" t="s" />` : `<x:c r="${ref}" t="s"><x:v>${n}</x:v></x:c>`);
+    const sheet = `<x:sheetData><x:row r="1">${strings.slice(0, 8).map((_, i) => cell("ABCDEFGH"[i] + 1, i)).join("")}</x:row><x:row r="2"><x:c r="A2"><x:v>99000002</x:v></x:c>${cell("B2", 8)}${cell("C2", null)}${cell("D2", 11)}${cell("G2", 9)}${cell("H2", 10)}</x:row></x:sheetData>`;
+    const [head, row] = [...xlsxRows(zip({ "xl/sharedStrings.xml": `<x:sst>${strings.map((t) => `<x:si><x:t>${t}</x:t></x:si>`).join("")}</x:sst>`, "xl/worksheets/sheet.xml": sheet }))];
+    expect(toLicense(row, readHeader(head).at)).toMatchObject({ licenseNo: "99000002", name: "Delgado & Son", postcode: null, county: "Los Angeles", status: "CLEAR", classes: ["C61", "D35", "B"] });
+    expect(() => [...xlsxRows(Buffer.from("PK cut short"))]).toThrow();
   });
   it("tidies capitals", () => {
     expect(properName("JMR PLUMBING & HVAC OF THE VALLEY LLC")).toBe("JMR Plumbing & HVAC of the Valley LLC");

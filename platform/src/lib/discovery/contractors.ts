@@ -1,5 +1,12 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { once } from "node:events";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import zipcodes from "zipcodes";
 import { today } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
@@ -7,17 +14,17 @@ import type { Contractor } from "@/lib/db/schema";
 import { USER_AGENT } from "@/lib/safe-fetch";
 import { milesBetween, type FoundBusiness } from "./directory";
 import { CONTRACTOR, classLabel, COUNTIES, csvRows, isCurrent, ListProblem, nameKey, phoneKey, readHeader, sameBusiness, toLicense, type LicenseRow } from "./licenses";
+import { xlsxRows } from "./xlsx";
 
 const { businesses, contractors, settings } = schema;
 
-/** The state's free "License Master" file: every current contractor license, about 80 MB. */
+/** The state's "License Master" link: every contractor in California, about 80 MB. Its server hangs up after two and a half minutes, finished or not. */
 const LIST_URL = process.env.CONTRACTOR_LIST_URL || "https://www.cslb.ca.gov/OnlineServices/DataPortal/DownLoadFile.ashx?fName=MasterLicenseData&type=C";
-/** The whole state has about 240,000. Far fewer means the download was cut short. */
-const WHOLE_STATE = Number(process.env.CONTRACTOR_LIST_MIN) || 150_000;
+const MAX_WORKBOOK = 60_000_000;
 const KEY = "contractorList";
 const GIVE_UP_MS = 30 * 60_000;
 
-export type ListState = { status: "none" | "loading" | "ready" | "failed"; counties: string[]; kept: number; loadedAt: string | null; startedAt: string | null; error: string | null; /** How many the last list had for the same counties. */ compare?: number };
+export type ListState = { status: "none" | "loading" | "ready" | "failed"; counties: string[]; kept: number; loadedAt: string | null; startedAt: string | null; error: string | null; /** Counties to keep from a whole-state load. */ wanted?: string[] };
 const EMPTY: ListState = { status: "none", counties: ["Los Angeles"], kept: 0, loadedAt: null, startedAt: null, error: null };
 
 export async function listState(): Promise<ListState> {
@@ -36,82 +43,125 @@ async function saveState(state: ListState) {
 export async function beginLoad(counties: string[]): Promise<ListState | null> {
   const before = await listState();
   if (before.status === "loading") return null;
-  const picked = COUNTIES.filter((c) => counties.includes(c));
-  // A different choice of counties cannot be compared with the last one.
-  const same = picked.join() === before.counties.join();
-  const state: ListState = { ...before, status: "loading", counties: picked, compare: same ? before.kept : 0, startedAt: new Date().toISOString(), error: null };
+  const wanted = COUNTIES.filter((c) => counties.includes(c));
+  const state: ListState = { ...before, status: "loading", wanted, startedAt: new Date().toISOString(), error: null };
   await saveState(state);
   return state;
 }
 
 /** Runs a load to its end and records how it went. The old list stays in use if it fails. */
-export async function runLoad(state: ListState, source?: ReadableStream<Uint8Array>) {
+export async function runLoad(state: ListState, upload?: ReadableStream<Uint8Array>) {
   try {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const kept = source ? await store(source, state, 1) : await store(await download(), state, WHOLE_STATE);
-        await saveState({ ...state, status: "ready", kept, loadedAt: new Date().toISOString() });
-        break;
-      } catch (e) {
-        if (source || e instanceof ListProblem || attempt === 3) throw e;
-      }
-    }
+    const source = await open(upload ?? (await download()));
+    // A county file holds only the trades someone picked, so it adds to the list. The whole-state file replaces it.
+    const done = source.workbook ? await addToList(toRows(xlsxRows(source.workbook))) : await replaceList(state, fromMaster(source.chunks));
+    await saveState({ ...state, status: "ready", ...done, loadedAt: new Date().toISOString() });
   } catch (e) {
     console.error("Contractor list:", e);
-    await saveState({ ...state, status: "failed", error: e instanceof ListProblem ? e.message : source ? "The file couldn't be read all the way through. Try again." : "The state's website couldn't be reached. Try again later." });
+    await saveState({ ...state, status: "failed", error: e instanceof ListProblem ? e.message : upload ? "That file couldn't be read. Download it again and choose the new one." : "The state's website didn't send the list. Use a county file instead." });
     return;
   }
   // The list is usable either way, so a problem here only means fewer matches until the next search.
   await linkSaved().catch((e) => console.error("Contractor list matching:", e));
 }
 
+/** One try only: a public office's server shouldn't be hammered. The bytes are saved first, so a slow processor doesn't use up the time it allows. */
 async function download() {
-  const res = await fetch(LIST_URL, { headers: { "User-Agent": USER_AGENT }, cache: "no-store", signal: AbortSignal.timeout(GIVE_UP_MS) });
-  if (!res.ok || !res.body) throw new Error(`License list returned ${res.status}`);
-  if (/html/.test(res.headers.get("content-type") ?? "")) throw new ListProblem("The state's website sent a web page instead of the list. Try again later, or load the file by hand.");
-  return res.body;
+  const res = await fetch(LIST_URL, { headers: { "User-Agent": USER_AGENT }, cache: "no-store", signal: AbortSignal.timeout(200_000) });
+  if (!res.ok || !res.body || /html/.test(res.headers.get("content-type") ?? "")) throw new Error(`License list returned ${res.status}`);
+  const file = path.join(await mkdtemp(path.join(tmpdir(), "licenses-")), "list.csv");
+  try {
+    await pipeline(Readable.fromWeb(res.body as never), createWriteStream(file));
+    const handle = createReadStream(file);
+    // The open file stays readable until it is closed.
+    await once(handle, "open");
+    return Readable.toWeb(handle) as unknown as ReadableStream<Uint8Array>;
+  } finally {
+    await rm(path.dirname(file), { recursive: true, force: true });
+  }
 }
 
-async function store(body: ReadableStream<Uint8Array>, { counties, compare = 0 }: ListState, atLeast: number) {
-  const db = await getDb();
-  const loadedAt = new Date();
-  const wanted = new Set(counties);
+/** Tells an Excel file from a CSV by its first bytes. */
+async function open(body: ReadableStream<Uint8Array>): Promise<{ workbook?: Buffer; chunks: AsyncIterable<Uint8Array> }> {
+  const reader = (body as unknown as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
+  const first = await reader.next();
+  if (first.done) throw new ListProblem("That file is empty.");
+  const chunks = (async function* () {
+    yield first.value;
+    for (let next = await reader.next(); !next.done; next = await reader.next()) yield next.value;
+  })();
+  if (first.value[0] !== 0x50 || first.value[1] !== 0x4b) return { chunks };
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const c of chunks) {
+    size += c.length;
+    if (size > MAX_WORKBOOK) throw new ListProblem("That Excel file is too big. Pick fewer trades or one county.");
+    parts.push(c);
+  }
+  return { workbook: Buffer.concat(parts), chunks };
+}
+
+async function* fromMaster(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<LicenseRow> {
   const decoder = new TextDecoder();
   async function* text() {
-    for await (const part of body as unknown as AsyncIterable<Uint8Array>) yield decoder.decode(part, { stream: true });
+    for await (const part of chunks) yield decoder.decode(part, { stream: true });
     yield decoder.decode();
   }
+  let last = "";
+  for await (const row of toRows(csvRows(text()))) {
+    last = row.licenseNo;
+    yield row;
+  }
+  // Numbers are sorted as text, so a whole file ends with one that starts with 99.
+  if (!last.startsWith("99")) throw new ListProblem("The state's website cut the file short. Use a county file instead.");
+}
 
+async function* toRows(rows: AsyncIterable<string[]> | Iterable<string[]>): AsyncGenerator<LicenseRow> {
   let columns: Map<string, number> | null = null;
-  let seen = 0;
-  let kept = 0;
-  let batch = new Map<string, LicenseRow>();
-  const flush = async () => {
-    if (!batch.size) return;
-    const set = Object.fromEntries(Object.entries({ name: "name", otherNames: "other_names", mailingAddress: "mailing_address", city: "city", postcode: "postcode", county: "county", phone: "phone", entity: "entity", issuedOn: "issued_on", expiresOn: "expires_on", status: "status", classes: "classes", workersComp: "workers_comp", loadedAt: "loaded_at" }).map(([k, c]) => [k, sql.raw(`excluded.${c}`)]));
-    await db.insert(contractors).values([...batch.values()].map((r) => ({ ...r, loadedAt }))).onConflictDoUpdate({ target: contractors.licenseNo, set });
-    kept += batch.size;
-    batch = new Map();
-  };
-  for await (const cells of csvRows(text())) {
+  for await (const cells of rows) {
     if (!columns) {
       const header = readHeader(cells);
       columns = header.at;
       if (header.skip) continue;
     }
     const row = toLicense(cells, columns);
-    if (!row) continue;
-    seen++;
-    if (!wanted.has(row.county)) continue;
+    if (row) yield row;
+  }
+}
+
+async function saveRows(rows: AsyncIterable<LicenseRow>, loadedAt: Date, keep: (r: LicenseRow) => boolean) {
+  const db = await getDb();
+  const set = Object.fromEntries(Object.entries({ name: "name", mailingAddress: "mailing_address", city: "city", postcode: "postcode", county: "county", phone: "phone", entity: "entity", issuedOn: "issued_on", expiresOn: "expires_on", status: "status", classes: "classes", workersComp: "workers_comp", loadedAt: "loaded_at" }).map(([k, c]) => [k, sql.raw(`excluded.${c}`)]));
+  let batch = new Map<string, LicenseRow>();
+  const flush = async () => {
+    // County files leave out trading names, so ones we already have are kept.
+    if (batch.size) await db.insert(contractors).values([...batch.values()].map((r) => ({ ...r, loadedAt }))).onConflictDoUpdate({ target: contractors.licenseNo, set: { ...set, otherNames: sql`case when excluded.other_names = '{}' then ${contractors.otherNames} else excluded.other_names end` } });
+    batch = new Map();
+  };
+  for await (const row of rows) {
+    if (!keep(row)) continue;
     batch.set(row.licenseNo, row);
     if (batch.size === 500) await flush();
   }
   await flush();
-  if (seen < atLeast) throw new Error(`Only ${seen} licenses arrived`);
-  if (!kept) throw new ListProblem(`The file has no contractors in ${counties.join(" or ")} County.`);
-  if (kept < compare / 4) throw new ListProblem(`The file has only ${kept.toLocaleString("en-US")} contractors for those counties, far fewer than before, so the earlier list was kept.`);
-  await db.delete(contractors).where(lt(contractors.loadedAt, loadedAt));
-  return kept;
+  const [{ n }] = await db.select({ n: count() }).from(contractors).where(gte(contractors.loadedAt, loadedAt));
+  return n;
+}
+
+async function replaceList({ wanted: counties = [], counties: had, kept: before }: ListState, rows: AsyncIterable<LicenseRow>) {
+  const loadedAt = new Date();
+  const kept = await saveRows(rows, loadedAt, (r) => counties.includes(r.county));
+  if (!kept) throw new ListProblem(`The list has no contractors in ${counties.join(" or ")} County.`);
+  // Only the same counties can be compared.
+  if (kept < before / 2 && had.every((c) => counties.includes(c))) throw new ListProblem(`The list has only ${kept.toLocaleString("en-US")} contractors for those counties, far fewer than before, so the earlier one was kept.`);
+  await (await getDb()).delete(contractors).where(lt(contractors.loadedAt, loadedAt));
+  return { kept, counties };
+}
+
+async function addToList(rows: AsyncIterable<LicenseRow>) {
+  if (!(await saveRows(rows, new Date(), () => true))) throw new ListProblem("That file has no contractors in it.");
+  const all = await (await getDb()).select({ county: contractors.county, n: count() }).from(contractors).groupBy(contractors.county).orderBy(desc(count()));
+  return { kept: all.reduce((n, c) => n + c.n, 0), counties: all.map((c) => c.county) };
 }
 
 /** Current license holders near a place. The list has no map points, so distance is to the middle of their mailing ZIP. */
