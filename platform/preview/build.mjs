@@ -30,7 +30,7 @@ const grab = async (url) => {
     for (const n of app.querySelectorAll(".note")) if (n.textContent.includes("made-up sample businesses")) n.textContent = "Everything here is made up.";
     for (const n of app.querySelectorAll("script,[name^='$ACTION']")) n.remove();
     return app.outerHTML;
-  });
+  }).then((html) => html.replaceAll(base, "https://your-address.example"));
 };
 const screens = {};
 const links = async (sel) => [...new Set(await page.locator(sel).evaluateAll((l) => l.map((a) => a.getAttribute("href"))))];
