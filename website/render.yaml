@@ -1,0 +1,18 @@
+# Puts the public website on Render as a free static site.
+# Kept apart from the render.yaml in the repository root on purpose: that one is the live
+# platform, and anything added there would go online as soon as it reached main.
+# Nothing here runs until someone creates a Blueprint in Render with the path website/render.yaml.
+services:
+  - type: web
+    name: public-website
+    runtime: static
+    rootDir: website
+    buildCommand: npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    headers:
+      # Keeps search engines away while the site is being tested.
+      # At launch, change the value to "all". Deleting the rule here would leave it on in Render.
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
