@@ -1,1 +1,9 @@
-{ "name": "website", "private": true, "version": "0.1.0", "scripts": { "dev": "npx --yes http-server@14.1.1 -p 3000 -c-1" } }
+{
+  "name": "website",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "npx --yes http-server@14.1.1 -p 3000 -c-1",
+    "build": "rm -rf dist && mkdir dist && cp -R *.html *.css site.js config.js img samples dist/"
+  }
+}
