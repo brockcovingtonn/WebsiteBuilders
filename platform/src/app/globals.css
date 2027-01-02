@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans";
+
+@theme {
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --color-paper: #f6f8f6;
+  --color-ink: #17211c;
+  --color-soft: #56635c;
+  --color-line: #dce3de;
+  --color-tint: #e9f0eb;
+  --color-leaf: #17693f;
+  --color-leaf-dark: #0f4f2e;
+  --color-sun: #8a5a00;
+  --color-sun-tint: #fdf1d3;
+  --color-rust: #a83218;
+  --color-rust-tint: #fbe8e2;
+}
+
+@layer base {
+  body { @apply bg-paper text-ink text-[0.9375rem] leading-normal antialiased; }
+  h1 { @apply text-2xl font-semibold tracking-tight; }
+  h2 { @apply text-base font-semibold; }
+  button, [type="submit"], select, summary { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 2px solid var(--color-leaf); outline-offset: 2px; }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-leaf px-4 text-sm font-semibold whitespace-nowrap text-white hover:bg-leaf-dark disabled:opacity-50; }
+  .btn-quiet { @apply border border-line bg-white text-ink hover:bg-tint; }
+  .btn-text { @apply min-h-8 bg-transparent px-1 text-leaf underline-offset-4 hover:bg-transparent hover:underline; }
+  .btn-danger { @apply min-h-8 bg-transparent px-1 text-rust underline-offset-4 hover:bg-transparent hover:underline; }
+  .btn-sm { @apply min-h-8 px-3; }
+  .field { @apply w-full rounded-md border border-[#b9c5bd] bg-white px-3 py-2 text-ink placeholder:text-[#7d8a82]; }
+  .label { @apply mb-1 block text-sm font-medium; }
+  .panel { @apply rounded-lg border border-line bg-white; }
+  .link { @apply text-leaf underline underline-offset-4 hover:text-leaf-dark; }
+  .note { @apply rounded-md bg-sun-tint px-3 py-2 text-sm text-sun; }
+  .error { @apply rounded-md bg-rust-tint px-3 py-2 text-sm text-rust; }
+}
